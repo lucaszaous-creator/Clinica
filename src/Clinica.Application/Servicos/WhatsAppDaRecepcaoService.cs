@@ -230,6 +230,22 @@ public sealed partial class WhatsAppDaRecepcaoService(
         return painel with { Conversas = juntadas, LidoEm = desde.Now, FichasPorConversa = fichas };
     }
 
+    /// <summary>
+    /// A VOLTA À ABA (dez/2026): o CRM só pelo <c>?desde=</c> (<see cref="AtualizarAsync"/>) — sem a lista inteira (205 KB)
+    /// e sem a área de trabalho (~1,2 s), medidas no Caddy a cada troca de aba —, e a parte da CLÍNICA relida como na
+    /// leitura inteira: os avisos do sino com o dono de cada horário e a fila da Retenção (a tela que volta relê o banco).
+    /// </summary>
+    public async Task<PainelDoWhatsApp> VoltarAsync(PainelDoWhatsApp painel, CancellationToken ct = default)
+    {
+        var atual = await AtualizarAsync(painel, ct);
+        var agora = Agora;
+        var lista = await avisos.ListarAsync(agora.DateTime, agora.Date, ct);
+        var donos = await repo.PacientesDosAgendamentosAsync(lista.Select(a => a.AgendamentoId).Distinct().ToList(), ct);
+        var dias = await parametros.ObterDiasInatividadeRecallAsync(ct);
+        var (retencao, permitida) = await RetencaoAsync(dias, DateOnly.FromDateTime(agora.DateTime), ct);
+        return atual with { Avisos = lista, PacienteDoAgendamento = donos, Retencao = retencao, RetencaoPermitida = permitida };
+    }
+
     /// <summary>A junção da releitura: o que veio substitui pelo <c>Id</c>; o id que fechou e não veio fica fechado.</summary>
     public static IReadOnlyList<AppConversationSummary> Juntar(IReadOnlyList<AppConversationSummary> atuais, AppConversationsSince desde)
     {

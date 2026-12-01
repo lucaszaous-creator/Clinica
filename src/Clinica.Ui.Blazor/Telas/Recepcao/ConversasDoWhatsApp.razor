@@ -1114,7 +1114,10 @@ else
     {
         if (!Pode(Permissao.EditarAgenda)) return;
         _relogio?.Change(Batida, Batida);
-        await LerTudoAsync(silencioso: _painel is not null);
+        // Voltar à aba (dez/2026, medido no Caddy: a lista inteira, 205 KB, e a área de trabalho a cada troca de aba): com a
+        // leitura inteira recente, o CRM vem pelo ?desde= e só a parte da clínica (sino, Retenção) é relida; a inteira fica com o relógio.
+        if (ConversasNaTela.VoltaIncremental(_painel is not null, DateTimeOffset.Now - _ultimaLeituraInteira, LeituraInteira)) await VoltarIncrementalAsync();
+        else await LerTudoAsync(silencioso: _painel is not null);
         await ConsumirPedidoAsync();
     }
 
@@ -1193,6 +1196,28 @@ else
             if (silencioso && _painel is not null) { PerdeuLigacao(ex); return; }
             _erroLista = ConversasNaTela.FalhaDeAbertura(ex);
             _painel = null;
+        }
+    }
+
+    /// <summary>A volta à aba com a leitura inteira recente (WhatsAppDaRecepcaoService.VoltarAsync): silenciosa; a falha vai ao log.</summary>
+    private async Task VoltarIncrementalAsync()
+    {
+        if (_painel is not { } antes || _ocupado) return;
+        var g = ++_geracaoLista;
+        try
+        {
+            using var escopo = Escopo();
+            var painel = await escopo.ServiceProvider.GetRequiredService<WhatsAppDaRecepcaoService>().VoltarAsync(antes);
+            if (g != _geracaoLista || Descartada || _ocupado) return;
+            _painel = painel;
+            PedirFotos();
+            _semLigacaoDesde = null;
+        }
+        catch (Exception ex)
+        {
+            if (g != _geracaoLista || Descartada) return;
+            Clinica.Application.Diagnostico.Registrar("Blazor — volta à aba do WhatsApp", ex);
+            PerdeuLigacao(ex);
         }
     }
 

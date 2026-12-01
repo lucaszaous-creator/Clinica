@@ -729,4 +729,14 @@ public sealed class ConversasNaTelaTests
         ]);
         Assert.Equal(WhatsAppDeTeste.Em(23, 9, 0), Assert.Single(mapa).Value);
     }
+
+    [Fact]
+    public void A_volta_a_aba_rele_so_o_que_mudou_enquanto_a_leitura_inteira_e_recente()
+    {
+        // Dez/2026 (medido no Caddy): cada troca de aba baixava a lista inteira (205 KB) e a área de trabalho (1,2 s).
+        var tresMinutos = TimeSpan.FromMinutes(3);
+        Assert.True(ConversasNaTela.VoltaIncremental(true, TimeSpan.FromSeconds(40), tresMinutos));
+        Assert.False(ConversasNaTela.VoltaIncremental(true, tresMinutos, tresMinutos));   // passou do intervalo: a inteira
+        Assert.False(ConversasNaTela.VoltaIncremental(false, TimeSpan.Zero, tresMinutos)); // sem painel, a primeira é inteira
+    }
 }
