@@ -450,9 +450,9 @@ public sealed partial class WhatsAppDaRecepcaoService(
     /// o que pede ação na frente, e a mais antiga primeiro (<see cref="ConversasNaTela.OrdenarAsNovas"/>).
     /// </summary>
     public static IReadOnlyList<LinhaDaConversa> Linhas(PainelDoWhatsApp painel, FiltroDasConversas filtro, string? busca,
-        bool soNaoLidas, DateTimeOffset agora)
+        bool soNaoLidas, DateTimeOffset agora, SituacaoDaConversa? aba = null)
     {
-        var linhas = ConversasNaTela.Filtrar(painel.Conversas, filtro, painel.Sessao.AgentId, busca, soNaoLidas)
+        var linhas = ConversasNaTela.Filtrar(painel.Conversas, filtro, painel.Sessao.AgentId, busca, soNaoLidas, aba, agora)
             .Select(c => Linha(painel, c, agora)).ToList();
         return filtro == FiltroDasConversas.Novas ? ConversasNaTela.OrdenarAsNovas(linhas, l => l.Selo) : linhas;
     }
@@ -474,8 +474,15 @@ public sealed partial class WhatsAppDaRecepcaoService(
     }
 
     /// <summary>Os números dos filtros da lista.</summary>
-    public static ContagemDasConversas Contagens(PainelDoWhatsApp painel)
-        => ConversasNaTela.Contagens(painel.Conversas, painel.Sessao.AgentId);
+    public static ContagemDasConversas Contagens(PainelDoWhatsApp painel, SituacaoDaConversa? aba = null, DateTimeOffset? agora = null)
+        => ConversasNaTela.Contagens(painel.Conversas, painel.Sessao.AgentId, aba, agora);
+
+    /// <summary>
+    /// Os números das três abas: a aba sem pílula (<see cref="ConversasNaTela.Filtrar"/> com <c>FiltroDasConversas.Todas</c>)
+    /// mostra exatamente o que <see cref="ConversasNaTela.Contar"/> conta — toda conversa cai em uma aba só.
+    /// </summary>
+    public static ContagemDaSituacao ContagemDasAbas(PainelDoWhatsApp painel, DateTimeOffset agora)
+        => ConversasNaTela.Contar(painel.Conversas, agora);
 
     // ======================================================================== peças puras
 

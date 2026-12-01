@@ -35,9 +35,10 @@ public sealed record JanelaDaConversa(SituacaoDaJanela Estado, DateTimeOffset? A
 }
 
 /// <summary>O que o tick de uma mensagem enviada afirma.</summary>
-public enum EstadoDaEntrega { Enviando, Enviada, Entregue, Lida, Falhou, NaoConfirmada }
+/// <remarks>Dez/2026: "não confirmado" saiu — o CRM confere sozinho (webhook e um reenvio), e a espera é o relógio do Enviando.</remarks>
+public enum EstadoDaEntrega { Enviando, Enviada, Entregue, Lida, Falhou }
 
-/// <summary>O tick, a frase dele (o <c>title</c> do ícone) e o tom ("neutro", "info" = lida, "aviso" = não confirmado, "perigo" = falhou).</summary>
+/// <summary>O tick, a frase dele (o <c>title</c> do ícone) e o tom ("neutro", "info" = lida, "perigo" = falhou).</summary>
 public sealed record TickDaMensagem(EstadoDaEntrega Estado, string Texto, string Tom);
 
 /// <summary>
@@ -77,7 +78,7 @@ public enum FiltroDasConversas { Novas, Minhas, Todas, SemResposta }
 public sealed record ContagemDasConversas(int Novas, int Minhas, int Todas, int NaoLidas, int SemResposta = 0);
 
 /// <summary>
-/// Uma pílula do topo da lista, como as do WhatsApp (Tudo, Não lidas, Minhas, Sem resposta): o filtro que ela liga e
+/// Uma pílula do topo da lista, como as do WhatsApp (Não lidas, Minhas, Sem resposta — dentro da aba): o filtro que ela liga e
 /// se ela pede só as não lidas.
 /// </summary>
 public sealed record PilulaDaLista(string Rotulo, FiltroDasConversas Filtro, bool SoNaoLidas = false);
@@ -267,10 +268,11 @@ public static partial class ConversasNaTela
     /// real, out/2026 — o comentário do contrato ainda fala em queued/sent/read, que NÃO
     /// existem): <c>sending</c> → enviando; <c>accepted</c> e <c>simulated</c> (demonstração) →
     /// enviada; <c>delivered</c> → entregue; <c>seen</c> → lida; <c>failed</c> → falhou;
-    /// <c>uncertain</c> → "envio não confirmado", em atenção. Status DESCONHECIDO também é
-    /// "não confirmado": dizer "enviada" sem o CRM ter dito faria a recepção não conferir, e
-    /// dizer "falhou" a faria reenviar em dobro. Recebida (<c>received</c>) ou sem status não
-    /// tem tick: nulo.
+    /// <c>uncertain</c> → o relógio, "Aguardando confirmação" (dez/2026: o CRM confere sozinho pelo
+    /// webhook e reenvia uma vez; se não confirmar, vira <c>failed</c> e só então pede ação). Status
+    /// DESCONHECIDO também é o relógio: dizer "enviada" sem o CRM ter dito afirmaria o que ninguém
+    /// confirmou, e dizer "falhou" faria reenviar em dobro. Recebida (<c>received</c>) ou sem status
+    /// não tem tick: nulo.
     /// </summary>
     public static TickDaMensagem? Tick(string? status) => status?.Trim().ToLowerInvariant() switch
     {
@@ -280,7 +282,7 @@ public static partial class ConversasNaTela
         "delivered" => new(EstadoDaEntrega.Entregue, "Entregue", "neutro"),
         "seen" => new(EstadoDaEntrega.Lida, "Lida", "info"),
         "failed" => new(EstadoDaEntrega.Falhou, "Falhou", "perigo"),
-        _ => new(EstadoDaEntrega.NaoConfirmada, "Envio não confirmado: confira antes de reenviar", "aviso")
+        _ => new(EstadoDaEntrega.Enviando, "Aguardando confirmação", "neutro")
     };
 
     /// <summary>O tick da prévia da linha: só quando a última mensagem foi da clínica.</summary>
@@ -593,13 +595,14 @@ public static partial class ConversasNaTela
     /// <summary>"Nova": aberta, sem responsável e fora do menu automático do CRM.</summary>
     public static bool EhNova(AppConversationSummary c) => !c.Closed && c.AgentId is null && !c.AwaitingMenu;
 
-    private static bool NoFiltro(AppConversationSummary c, FiltroDasConversas filtro, string? meuAgente) => filtro switch
+    // Na aba Resolvidos a conversa está concluída no CRM (marcar Resolvido conclui): "Minhas" não exige aberta ali.
+    private static bool NoFiltro(AppConversationSummary c, FiltroDasConversas filtro, string? meuAgente, bool resolvidas = false) => filtro switch
     {
         FiltroDasConversas.Novas => EhNova(c),
-        // "Minhas" é o que a pessoa tem aberto agora (e o que o "passar o turno" leva); a separada pelo CRM fica em Tudo e na busca.
-        FiltroDasConversas.Minhas => !c.Closed && meuAgente is not null && c.AgentId == meuAgente,
+        // "Minhas" é o que a pessoa tem aberto agora (e o que o "passar o turno" leva); a separada pelo CRM fica sem pílula e na busca.
+        FiltroDasConversas.Minhas => (!c.Closed || resolvidas) && meuAgente is not null && c.AgentId == meuAgente,
         FiltroDasConversas.SemResposta => EsperaResposta(c),
-        _ => true // Tudo: uma lista só, com as que o CRM separou por inatividade misturadas (e achadas na busca).
+        _ => true // Nenhuma pílula: a aba inteira, com as que o CRM separou por inatividade misturadas (e achadas na busca).
     };
 
     /// <summary>
@@ -614,7 +617,8 @@ public static partial class ConversasNaTela
     /// <summary>As pílulas do topo da lista, na ordem do WhatsApp.</summary>
     public static readonly IReadOnlyList<PilulaDaLista> Pilulas =
     [
-        new("Tudo", FiltroDasConversas.Todas),
+        // "Tudo" saiu (dez/2026, opção A): as abas A atender · Resolvidos · Janela fechada ficam em cima, e nenhuma pílula
+        // ligada (FiltroDasConversas.Todas) é "tudo da aba".
         new("Não lidas", FiltroDasConversas.Todas, SoNaoLidas: true),
         new("Minhas", FiltroDasConversas.Minhas),
         new("Sem resposta", FiltroDasConversas.SemResposta)
@@ -627,7 +631,7 @@ public static partial class ConversasNaTela
 
     /// <summary>
     /// O número na pílula: só nas duas que pedem ação (Não lidas e Sem resposta), nada quando é zero, e "99+" acima de 99
-    /// para a pílula não crescer. "Tudo" e "Minhas" não levam número: as quatro pílulas cabem numa linha da coluna de
+    /// para a pílula não crescer. "Minhas" não leva número: as pílulas cabem numa linha da coluna de
     /// 1024 px, e "Minhas" já diz quantas na barra do turno ("4 conversas com você").
     /// </summary>
     public static string? ContagemDaPilula(PilulaDaLista p, ContagemDasConversas c)
@@ -648,13 +652,18 @@ public static partial class ConversasNaTela
     /// é atendido antes — e <see cref="OrdenarAsNovas"/> põe na frente o que pede ação).
     /// </summary>
     public static IReadOnlyList<AppConversationSummary> Filtrar(IEnumerable<AppConversationSummary> conversas,
-        FiltroDasConversas filtro, string? meuAgente, string? busca = null, bool soNaoLidas = false)
+        FiltroDasConversas filtro, string? meuAgente, string? busca = null, bool soNaoLidas = false,
+        SituacaoDaConversa? situacao = null, DateTimeOffset? agora = null)
     {
         var termo = busca?.Trim() ?? "";
+        var quando = agora ?? DateTimeOffset.UtcNow;
+        var resolvidas = situacao == SituacaoDaConversa.Resolvidas;
+        // A aba vem antes da pílula (dez/2026): a pílula filtra DENTRO da aba. Sem aba (null), a lista inteira, como antes.
+        conversas = situacao is { } aba ? conversas.Where(c => Situacao(c, quando) == aba) : conversas;
         var digitos = Telefone.Normalizar(termo);
         return conversas
             // Com busca, a conversa que o CRM separou por inatividade entra em qualquer pílula (24/11: "não aparece na busca").
-            .Where(c => (NoFiltro(c, filtro, meuAgente) || termo.Length > 0 && c.Closed && NoFiltro(c with { Closed = false }, filtro, meuAgente))
+            .Where(c => (NoFiltro(c, filtro, meuAgente, resolvidas) || termo.Length > 0 && c.Closed && NoFiltro(c with { Closed = false }, filtro, meuAgente))
                 && (!soNaoLidas || c.Unread > 0)
                 && (termo.Length == 0 || Contem(c.Name, termo) || Contem(c.PatientName, termo)
                     || digitos.Length >= DigitosParaBuscarTelefone && Telefone.Normalizar(c.Contact).Contains(digitos, StringComparison.Ordinal)))
@@ -665,11 +674,15 @@ public static partial class ConversasNaTela
     }
 
     /// <summary>Os números do seletor e dos filtros (não lidas = conversas com recebida não lida).</summary>
-    public static ContagemDasConversas Contagens(IEnumerable<AppConversationSummary> conversas, string? meuAgente)
+    /// <remarks>Com <paramref name="situacao"/>, os números são os DA ABA (a pílula filtra dentro dela).</remarks>
+    public static ContagemDasConversas Contagens(IEnumerable<AppConversationSummary> conversas, string? meuAgente,
+        SituacaoDaConversa? situacao = null, DateTimeOffset? agora = null)
     {
-        var lista = conversas as IReadOnlyCollection<AppConversationSummary> ?? conversas.ToList();
+        var quando = agora ?? DateTimeOffset.UtcNow;
+        var lista = (situacao is { } aba ? conversas.Where(c => Situacao(c, quando) == aba) : conversas).ToList();
+        var resolvidas = situacao == SituacaoDaConversa.Resolvidas;
         return new(lista.Count(c => NoFiltro(c, FiltroDasConversas.Novas, meuAgente)),
-            lista.Count(c => NoFiltro(c, FiltroDasConversas.Minhas, meuAgente)),
+            lista.Count(c => NoFiltro(c, FiltroDasConversas.Minhas, meuAgente, resolvidas)),
             lista.Count, lista.Count(c => c.Unread > 0), lista.Count(EsperaResposta));
     }
 

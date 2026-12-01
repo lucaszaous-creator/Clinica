@@ -90,7 +90,7 @@ public sealed class MenuDoWhatsAppTests
 
     private static ItemDaConversa Enviada(EstadoDaEntrega estado, string texto = "Fica combinado", string? modelo = null)
         => new(TipoNaLinhaDoTempo.Enviada, texto, "17:03", "Ana Paula", Tick: new(estado, estado.ToString(), "neutro"), Modelo: modelo,
-            Id: "m2", At: Agora, Erro: estado == EstadoDaEntrega.NaoConfirmada ? "O WhatsApp não confirmou a entrega." : null);
+            Id: "m2", At: Agora, Erro: estado == EstadoDaEntrega.Falhou ? "A Meta recusou." : null);
 
     [Fact]
     public void Recebida_com_a_janela_aberta_responde_citando_e_copia()
@@ -112,11 +112,14 @@ public sealed class MenuDoWhatsAppTests
     [Fact]
     public void Enviada_que_nao_saiu_reenvia_e_a_entregue_nao()
     {
-        var naoSaiu = MenuDoWhatsApp.DaMensagem(Enviada(EstadoDaEntrega.NaoConfirmada), "", true, false, minha: true, true, Tudo);
+        var naoSaiu = MenuDoWhatsApp.DaMensagem(Enviada(EstadoDaEntrega.Falhou), "", true, false, minha: true, true, Tudo);
         Item(naoSaiu, AcaoNaMensagem.Reenviar).Habilitado.Should().BeTrue();
         naoSaiu.Select(i => i.Acao).Should().Contain([AcaoNaMensagem.UsarComoRascunho, AcaoNaMensagem.DetalhesDaEntrega]);
 
         MenuDoWhatsApp.DaMensagem(Enviada(EstadoDaEntrega.Entregue), "", true, false, true, true, Tudo).Select(i => i.Acao)
+            .Should().NotContain(AcaoNaMensagem.Reenviar);
+        // Dez/2026: aguardando confirmação (o relógio) não é falha — o CRM confere sozinho e só pede ação se não confirmar.
+        MenuDoWhatsApp.DaMensagem(Enviada(EstadoDaEntrega.Enviando), "", true, false, true, true, Tudo).Select(i => i.Acao)
             .Should().NotContain(AcaoNaMensagem.Reenviar);
         // Modelo não se reenvia por aqui (escolhe-se em Modelos), nem com a janela fechada, nem a conversa de outra pessoa.
         MenuDoWhatsApp.MotivoParaNaoReenviar(Enviada(EstadoDaEntrega.Falhou, modelo: "semdor_lembrete"), true, true).Should().Contain("Modelos");
@@ -144,7 +147,7 @@ public sealed class MenuDoWhatsAppTests
     {
         MenuDoWhatsApp.ComDataEHora(Recebida(), "Roberto Lima", Agora).Should().Be("[25/10 10:00] Roberto: Serve sim");
         MenuDoWhatsApp.ComecoDaNota(Recebida()).Should().Be("Sobre a mensagem das 17:02 (\"Serve sim\"): ");
-        MenuDoWhatsApp.DetalhesDaEntrega(Enviada(EstadoDaEntrega.NaoConfirmada)).Select(l => l.Rotulo).Should().Equal("Situação", "Enviada", "Por", "O que fazer");
+        MenuDoWhatsApp.DetalhesDaEntrega(Enviada(EstadoDaEntrega.Falhou)).Select(l => l.Rotulo).Should().Equal("Situação", "Enviada", "Por", "O que fazer");
     }
 
     [Fact]

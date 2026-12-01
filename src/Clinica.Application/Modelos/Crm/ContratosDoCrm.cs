@@ -37,12 +37,16 @@ public sealed record AppResolution(string Outcome, string Summary, string ActorI
 /// última leitura de QUEM pediu. Preview: o texto (ou o nome do arquivo) da última mensagem;
 /// PreviewDirection "in" | "out" e PreviewStatus (o Status da mensagem) desenham o tick na lista.
 /// Labels: ids de AppLabel (GET /api/labels) — o filtro por etiqueta é da tela. Pinned: QUEM pediu fixou esta conversa (§15).
+/// InboxState (dez/2026): "attend" | "resolved" | "window-closed" (WhatsApp sem resolução e 24 h sem mensagem do paciente);
+/// ResolvedAt/ResolvedBy (id de AppAgent)/ResolvedReason (null ou "scheduled" = Agendado): quem marcou Resolvido e quando.
+/// Nulos num CRM antigo (a tela calcula a janela pela LastIncoming). A mensagem nova do paciente limpa os três.
 /// </summary>
 public sealed record AppConversationSummary(string Id, string Name, string Contact, string Channel, string Sender,
     string Queue, string? AgentId, bool Closed, int Version, DateTimeOffset UpdatedAt, DateTimeOffset LastIncoming,
     int? PatientId, string PatientName, int Unread, string Preview, bool AwaitingMenu, bool DeliveryAttention,
     AppResolution? Resolution, DateTimeOffset? ClosedAt, string PreviewDirection = "in", string PreviewStatus = "",
-    AppSemDorTag? Semdor = null, AppPendingTransfer? PendingTransfer = null, string[]? Labels = null, bool Pinned = false);
+    AppSemDorTag? Semdor = null, AppPendingTransfer? PendingTransfer = null, string[]? Labels = null, bool Pinned = false,
+    string? InboxState = null, DateTimeOffset? ResolvedAt = null, string? ResolvedBy = null, string? ResolvedReason = null);
 /// <summary>A etiqueta do @SemDor na linha: o assunto da mensagem nova de quem espera a clínica. Nula quando a IA
 /// está desligada, quando a clínica já respondeu ou a conversa encerrou. Atencao: sintoma grave, reação ao tratamento ou reclamação.</summary>
 public sealed record AppSemDorTag(string Tema, string Rotulo, bool Atencao);
@@ -53,7 +57,7 @@ public sealed record AppConversationsSince(AppConversationSummary[] Conversation
 public sealed record AppTemplateSelection(string Name, string Language, string[] Parameters, string[]? ButtonPayloads = null);
 /// <summary>
 /// Direction "in" | "out". Status: "received" (entrada) e, na saída, "sending" | "accepted" | "simulated" |
-/// "uncertain" (envio não confirmado) | "delivered" | "seen" (lida) | "failed" (Error diz por quê). Type "TEXT" | "IMAGE" | "DOCUMENT" | "AUDIO" | "VIDEO" | "TEMPLATE" |
+/// "uncertain" (sem confirmação ainda: o CRM confere pelo webhook e reenvia uma vez; vira "failed" se não confirmar) | "delivered" | "seen" (lida) | "failed" (Error diz por quê). Type "TEXT" | "IMAGE" | "DOCUMENT" | "AUDIO" | "VIDEO" | "TEMPLATE" |
 /// "INTERACTIVE". AgentId nulo na saída = mensagem automática (lembrete, recall, menu).
 /// Sticker: figurinha do WhatsApp — Type continua "IMAGE" (o app antigo a mostra como foto), e o novo a desenha pequena e sem moldura.
 /// Animated (24/11/2026): figurinha animada ou GIF — a tela toca em laço, mudo e sem controles (só vem quando a Meta marca). ReplyToId na
@@ -79,7 +83,8 @@ public sealed record AppConversation(string Id, string Name, string Contact, str
     string? AgentId, bool Closed, int Version, DateTimeOffset UpdatedAt, DateTimeOffset LastIncoming, int? PatientId,
     string PatientName, AppMessage[] Messages, AppNote[] Notes, AppAudit[] Audit, AppResolution[] Resolutions,
     DateTimeOffset? ClosedAt, AppPendingTransfer? PendingTransfer = null, string[]? Labels = null, string[]? Typing = null,
-    AppScheduledMessage[]? Scheduled = null, AppTimelineItem[]? Timeline = null);
+    AppScheduledMessage[]? Scheduled = null, AppTimelineItem[]? Timeline = null,
+    string? InboxState = null, DateTimeOffset? ResolvedAt = null, string? ResolvedBy = null, string? ResolvedReason = null);
 /// <summary>
 /// Um item da LINHA DO TEMPO da conversa (24/11/2026): <see cref="AppConversation.Timeline"/> já vem na ordem certa —
 /// mensagens, notas e eventos intercalados pelo horário real do fato (UTC), com desempate estável. Kind: "message" (Ref =
@@ -241,8 +246,11 @@ public sealed record AppScheduledMessage(string Id, string AgentId, string Text,
 /// 409 desligado ou sem fala do paciente · 502 não respondeu (as frases como na sugestão).</summary>
 public sealed record AppSemDorOptions(string[] Options);
 /// <summary>POST …/{id}/messages/{messageId}/retry — "Tentar de novo": envio NOVO (Id: Guid "D" novo) com o mesmo conteúdo da que
-/// falhou (ou ficou incerta há mais de 10 min). Version: a da conversa. Resposta: AppConversation.</summary>
+/// falhou ("failed": a incerta o CRM confere sozinho). Version: a da conversa. Resposta: AppConversation.</summary>
 public sealed record AppRetry(int Version, string Id);
 /// <summary>GET /api/greeting e POST (só a gestão) — a saudação do menu, a primeira mensagem ao paciente que escreve, e se o menu
 /// está ligado. Version: a da configuração (409 quando outra pessoa salvou antes).</summary>
 public sealed record AppGreeting(bool Enabled, string Text, int Version);
+/// <summary>POST /api/conversations/{id}/resolved (dez/2026) — "Resolvido" / "Não resolvido". Resolved true conclui a conversa no
+/// CRM; false a reabre. Reason: null ou "scheduled" (Agendado). Idempotente. Version: a da conversa. Resposta: AppConversation.</summary>
+public sealed record AppResolved(int Version, bool Resolved, string? Reason = null);

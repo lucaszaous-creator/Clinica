@@ -72,8 +72,12 @@ public sealed class ConversaResolveNaTelaTests : IClassFixture<BancoDasTelas>, I
         return tela;
     }
 
+    // Dez/2026: "Tudo" saiu — sem pílula ligada, a lista é a aba inteira ("A atender").
     private static void Filtro(IRenderedComponent<Raiz> tela, string nome)
-        => tela.Clicar(() => tela.FindAll(".wa-filtros button").First(b => b.TextContent.Contains(nome)));
+    {
+        if (nome == "Tudo") return;
+        tela.Clicar(() => tela.FindAll(".wa-filtros button").First(b => b.TextContent.Contains(nome)));
+    }
 
     private static void Abrir(IRenderedComponent<Raiz> tela, string nome)
     {

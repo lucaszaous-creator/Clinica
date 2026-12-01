@@ -47,7 +47,7 @@ public static partial class ConversasNaTela
             : null;
 
     /// <summary>
-    /// A mensagem enviada pede "Tentar de novo": falhou (ou ficou sem confirmação) e nenhuma outra é o "Tentar de novo"
+    /// A mensagem enviada pede "Reenviar": falhou (a sem confirmação o CRM confere sozinho) e nenhuma outra é o reenvio
     /// dela (<c>RetryOf</c>). Quando a nova sai, o "!" da original some.
     /// </summary>
     public static bool PedeTentarDeNovo(AppMessage m, IEnumerable<AppMessage> todas)
