@@ -10,6 +10,9 @@ public sealed record AtendimentoNaAgenda(string ModalidadeCodigo, string? Especi
 /// <summary>Uma vaga da agenda, com quem atende — a lista da aba Agenda e o "Enviar estes horários".</summary>
 public sealed record VagaNaConversa(DateTime Inicio, int ProfissionalId, string Profissional);
 
+/// <summary>Um horário JÁ OCUPADO do dia (o encaixe pela conversa, dez/2026): quando, com quem e quem está nele.</summary>
+public sealed record OcupadoNaConversa(DateTime Inicio, int ProfissionalId, string Profissional, string Paciente);
+
 /// <summary>O que a aba Agenda mostra sobre a ficha: ligar sozinha (uma ficha só), escolher (duas ou mais) ou cadastrar (nenhuma).</summary>
 public enum DecisaoDoVinculo { JaLigada, LigarSozinha, Escolher, Cadastrar }
 
@@ -129,6 +132,22 @@ public static class AgendaDaConversa
     {
         var doDia = vagas.Where(v => DateOnly.FromDateTime(v.Inicio) == dia).OrderBy(v => v.Inicio);
         return umPorHorario ? Proximas(doDia, int.MaxValue) : doDia.ToList();
+    }
+
+    /// <summary>
+    /// O ENCAIXE PELA CONVERSA (pedido do dono, dez/2026: "o CRM não permite agendar outro paciente para um horário já
+    /// ocupado, libere-o!"): os horários já ocupados do dia, de quem está no filtro, pela hora — cada um com o nome de quem
+    /// está nele. Tocar num deles abre o MESMO formulário da Agenda com o encaixe ligado; lá o choque é aviso, e as travas
+    /// que valem (reserva sem ficha, convênio, preventivo, agenda protegida) continuam no <see cref="AgendaService"/>.
+    /// Só o que ocupa a agenda (cancelado e falta não) e só horário com profissional — sem dono não há em cima de quem encaixar.
+    /// </summary>
+    public static IReadOnlyList<OcupadoNaConversa> Ocupados(IEnumerable<Agendamento> doDia, DateOnly dia, IEnumerable<Profissional> quem)
+    {
+        var ids = quem.Select(p => p.Id).ToHashSet();
+        return doDia.Where(a => a.OcupaAgenda && DateOnly.FromDateTime(a.DataHora) == dia && a.ProfissionalId is { } pid && ids.Contains(pid))
+            .OrderBy(a => a.DataHora).ThenBy(a => a.Profissional?.Rotulo, StringComparer.Ordinal)
+            .Select(a => new OcupadoNaConversa(a.DataHora, a.ProfissionalId!.Value, a.Profissional?.Rotulo ?? "", a.Paciente?.Nome ?? "Paciente"))
+            .ToList();
     }
 
     /// <summary>
