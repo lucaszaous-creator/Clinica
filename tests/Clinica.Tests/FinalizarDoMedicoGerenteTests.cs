@@ -60,62 +60,63 @@ public sealed class FinalizarDoMedicoGerenteTests : IClassFixture<BancoDasTelas>
 
     // ==================== A tela, clicada ====================
 
-    [Fact]
-    public void Medico_gerente_finaliza_com_texto_nao_salvo_e_a_evolucao_grava_em_nome_dele_no_mesmo_clique()
+    // A espera é pela TELA (o aviso de conclusão, o diálogo), nunca pelo banco: o banco das telas é UMA
+    // SqliteConnection, e ler por ela da thread do teste enquanto o Finalizar grava numa transação pela mesma
+    // conexão travava o lote do CI para sempre. O banco só é lido depois que a tela disse que terminou.
+    // O Timeout faz um travamento futuro reprovar em 2 min, em vez de prender o CI.
+
+    [Fact(Timeout = 120_000)]
+    public async Task Medico_gerente_finaliza_com_texto_nao_salvo_e_a_evolucao_grava_em_nome_dele_no_mesmo_clique()
     {
         var (paciente, agendamento, profissionalId) = Semear();
         var medicoGerente = Usuario(PerfilAcesso.Gerente, profissionalId);
         new SessaoUsuario().Entrar(medicoGerente);
         using var ctx = Contexto();
         var tela = Abrir(ctx, paciente, agendamento);
+        var dialogos = ctx.Services.GetRequiredService<Dialogos>();
 
-        Esperar(() => Botao(tela, "Salvar e finalizar") is { } b && !b.HasAttribute("disabled"));
+        tela.WaitForAssertion(() => Assert.True(Botao(tela, "Salvar e finalizar") is { } b && !b.HasAttribute("disabled")), Prazo);
         Assert.Null(Botao(tela, "Concluir sessão")); // o rótulo é o do médico
-        Digitar(tela, "Dor lombar melhor após a sessão. Mantida a conduta.");
+        await DigitarAsync(tela, "Dor lombar melhor após a sessão. Mantida a conduta.");
         Botao(tela, "Salvar e finalizar")!.Click();
 
-        var dialogos = ctx.Services.GetRequiredService<Dialogos>();
-        Esperar(() => Encerrado(agendamento.Id) || dialogos.Atual is not null);
+        tela.WaitForAssertion(() => Assert.True(tela.Markup.Contains("Sessão concluída") || dialogos.Atual is not null), Prazo);
         Assert.Null(dialogos.Atual); // nenhuma pergunta de gerente
         using var db = Db();
+        Assert.NotNull(db.Agendamentos.AsNoTracking().Single(a => a.Id == agendamento.Id).FimAtendimentoEm);
         var evolucao = db.Evolucoes.AsNoTracking().Single(e => e.PacienteId == paciente.Id);
         Assert.Equal("Dor lombar melhor após a sessão. Mantida a conduta.", evolucao.TextoEvolucao);
         Assert.Equal(medicoGerente.Login, evolucao.CriadoPor);
         Assert.Contains(db.Auditoria.AsNoTracking(), a => a.Acao == "EvolucaoRegistrada" && a.PacienteId == paciente.Id);
     }
 
-    [Fact]
-    public void Gerente_conclui_sessao_de_outro_com_texto_nao_salvo_grava_antes_de_concluir()
+    [Fact(Timeout = 120_000)]
+    public async Task Gerente_conclui_sessao_de_outro_com_texto_nao_salvo_grava_antes_de_concluir()
     {
         var (paciente, agendamento, _) = Semear();
         var gerente = Usuario(PerfilAcesso.Gerente, profissionalId: null);
         new SessaoUsuario().Entrar(gerente);
         using var ctx = Contexto();
         var tela = Abrir(ctx, paciente, agendamento);
+        var dialogos = ctx.Services.GetRequiredService<Dialogos>();
 
-        Esperar(() => Botao(tela, "Concluir sessão") is { } b && !b.HasAttribute("disabled"));
-        Digitar(tela, "Complemento escrito pela direção.");
+        tela.WaitForAssertion(() => Assert.True(Botao(tela, "Concluir sessão") is { } b && !b.HasAttribute("disabled")), Prazo);
+        await DigitarAsync(tela, "Complemento escrito pela direção.");
         Botao(tela, "Concluir sessão")!.Click();
 
-        var dialogos = ctx.Services.GetRequiredService<Dialogos>();
-        Esperar(() => dialogos.Atual is not null);
+        tela.WaitForAssertion(() => Assert.NotNull(dialogos.Atual), Prazo);
         Assert.Equal(FinalizacaoDaSessao.PerguntaGerenteSalvaTitulo, dialogos.Atual!.Titulo);
-        tela.InvokeAsync(() => dialogos.Responder(dialogos.Atual!, true)).GetAwaiter().GetResult();
+        await tela.InvokeAsync(() => dialogos.Responder(dialogos.Atual!, true));
 
-        Esperar(() => Encerrado(agendamento.Id));
+        tela.WaitForAssertion(() => Assert.Contains("Sessão concluída", tela.Markup), Prazo);
         using var db = Db();
+        Assert.NotNull(db.Agendamentos.AsNoTracking().Single(a => a.Id == agendamento.Id).FimAtendimentoEm);
         var evolucao = db.Evolucoes.AsNoTracking().Single(e => e.PacienteId == paciente.Id);
         Assert.Equal("Complemento escrito pela direção.", evolucao.TextoEvolucao);
         Assert.Equal(gerente.Login, evolucao.CriadoPor);
     }
 
     // ==================== Apoio ====================
-
-    private bool Encerrado(int agendamentoId)
-    {
-        using var db = Db();
-        return db.Agendamentos.AsNoTracking().Single(a => a.Id == agendamentoId).FimAtendimentoEm is not null;
-    }
 
     private IRenderedComponent<TelaDoPaciente> Abrir(TestContext ctx, Paciente paciente, Agendamento agendamento)
     {
@@ -126,11 +127,11 @@ public sealed class FinalizarDoMedicoGerenteTests : IClassFixture<BancoDasTelas>
     }
 
     /// <summary>O que o módulo JS do editor faz a cada tecla: devolve os trechos lidos do campo.</summary>
-    private static void Digitar(IRenderedFragment f, string texto)
+    private static async Task DigitarAsync(IRenderedFragment f, string texto)
     {
-        Esperar(() => f.FindComponents<EditorTextoClinico>().Count > 0);
+        f.WaitForAssertion(() => Assert.NotEmpty(f.FindComponents<EditorTextoClinico>()), Prazo);
         var editor = f.FindComponent<EditorTextoClinico>();
-        editor.InvokeAsync(() => editor.Instance.Mudou([new TrechoTexto(texto)])).GetAwaiter().GetResult();
+        await editor.InvokeAsync(() => editor.Instance.Mudou([new TrechoTexto(texto)]));
     }
 
     private static AngleSharp.Dom.IElement? Botao(IRenderedFragment f, string rotulo)
@@ -187,19 +188,6 @@ public sealed class FinalizarDoMedicoGerenteTests : IClassFixture<BancoDasTelas>
         ctx.Services.AddTelasBlazor();
         ctx.Services.AddSingleton<IHostDaTela>(new HostMudo());
         return ctx;
-    }
-
-    private static void Esperar(Func<bool> condicao)
-    {
-        var prazo = DateTime.UtcNow + Prazo;
-        while (DateTime.UtcNow < prazo)
-        {
-            try { if (condicao()) return; }
-            catch (Microsoft.Data.Sqlite.SqliteException e) when (e.SqliteErrorCode is 5 or 6) { }
-            catch (Bunit.ElementNotFoundException) { }
-            Thread.Sleep(25);
-        }
-        throw new TimeoutException("A condição não aconteceu a tempo.");
     }
 
     private sealed class HostMudo : IHostDaTela
