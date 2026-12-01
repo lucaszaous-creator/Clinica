@@ -49,7 +49,16 @@ public partial class ConversasDoWhatsApp
     private HorarioDoPaciente? _remarcando;
 
     /// <summary>A vaga tocada: abre o formulário da Agenda já preenchido (marcar ou remarcar).</summary>
-    private (int PacienteId, string Nome, VagaNaConversa Vaga, AtendimentoNaAgenda? OQue, HorarioDoPaciente? Antes)? _vagaEscolhida;
+    private (int PacienteId, string Nome, VagaNaConversa Vaga, AtendimentoNaAgenda? OQue, HorarioDoPaciente? Antes, bool Encaixe, bool SemHora)? _vagaEscolhida;
+
+    /// <summary>
+    /// O ENCAIXE PELA CONVERSA (pedido do dono, dez/2026): os horários já ocupados do dia escolhido, de quem está no filtro.
+    /// Lidos UMA vez a cada dia tocado (e depois de marcar) — nenhuma batida periódica. Contador de geração próprio.
+    /// </summary>
+    private IReadOnlyList<OcupadoNaConversa> _ocupadosDoDia = [];
+    private bool _carregandoOcupados;
+    private bool _ocupadosFalhou;
+    private int _geracaoDosOcupados;
 
     private void AbrirAgenda(HorarioDoPaciente? remarcar = null)
     {
@@ -244,6 +253,7 @@ public partial class ConversasDoWhatsApp
     private async Task EscolherDiaAsync(DateOnly dia)
     {
         _diaDaAgenda = dia;
+        _ = InvokeAsync(LerOcupadosAsync);
         StateHasChanged();
         try
         {
@@ -260,7 +270,54 @@ public partial class ConversasDoWhatsApp
         if (a.Paciente is null) { EscolherVagaParaReserva(a, v); return; }
         if (!Exigir(Permissao.EditarAgenda, _remarcando is null ? "marcar horário" : "remarcar o horário") || a.Paciente is not { } p) return;
         _horariosAntesDeMarcar = a.Dados.Horarios;
-        _vagaEscolhida = (p.Id, p.Nome, v, _oQue, _remarcando);
+        _vagaEscolhida = (p.Id, p.Nome, v, _oQue, _remarcando, false, false);
+    }
+
+    /// <summary>Os horários ocupados do dia escolhido (o MESMO <see cref="AgendaService.DoDiaAsync"/> da Agenda).</summary>
+    private async Task LerOcupadosAsync()
+    {
+        var g = ++_geracaoDosOcupados;
+        _ocupadosDoDia = [];
+        _ocupadosFalhou = false;
+        if (_diaDaAgenda is not { } dia) { _carregandoOcupados = false; return; }
+        _carregandoOcupados = true;
+        try
+        {
+            var quem = ProfissionaisDaAgenda();
+            using var escopo = Escopo();
+            var doDia = await escopo.ServiceProvider.GetRequiredService<AgendaService>().DoDiaAsync(dia);
+            if (g != _geracaoDosOcupados || Descartada) return;
+            _ocupadosDoDia = AgendaDaConversa.Ocupados(doDia, dia, quem);
+        }
+        catch (Exception ex)
+        {
+            if (g != _geracaoDosOcupados) return;
+            Clinica.Application.Diagnostico.Registrar("Blazor — os horários ocupados da Agenda da conversa não puderam ser lidos", ex);
+            _ocupadosFalhou = true;
+        }
+        finally { if (g == _geracaoDosOcupados) _carregandoOcupados = false; }
+        if (!Descartada) await InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>
+    /// Tocou num horário OCUPADO: o formulário da Agenda abre no mesmo horário e profissional, com "Registrar como encaixe"
+    /// marcado. O choque com o outro paciente é aviso lá; as recusas do AgendaService continuam (reserva, convênio, preventivo).
+    /// </summary>
+    private void EncaixarEm(ConversaDoWhatsApp a, OcupadoNaConversa o)
+    {
+        if (!Exigir(Permissao.EditarAgenda, _remarcando is null ? "encaixar horário" : "remarcar o horário") || a.Paciente is not { } p) return;
+        _horariosAntesDeMarcar = a.Dados.Horarios;
+        _vagaEscolhida = (p.Id, p.Nome, new VagaNaConversa(o.Inicio, o.ProfissionalId, o.Profissional), _oQue, _remarcando, true, false);
+    }
+
+    /// <summary>"Encaixar em outro horário": o formulário abre no dia escolhido, com o encaixe marcado e a hora a escrever.</summary>
+    private void EncaixarNoDia(ConversaDoWhatsApp a, DateOnly dia)
+    {
+        if (!Exigir(Permissao.EditarAgenda, _remarcando is null ? "encaixar horário" : "remarcar o horário") || a.Paciente is not { } p) return;
+        var quem = ProfissionaisDaAgenda();
+        var prof = _profissionalDaAgenda is { } id ? quem.FirstOrDefault(x => x.Id == id) : quem.Count == 1 ? quem[0] : null;
+        _horariosAntesDeMarcar = a.Dados.Horarios;
+        _vagaEscolhida = (p.Id, p.Nome, new VagaNaConversa(dia.ToDateTime(TimeOnly.MinValue), prof?.Id ?? 0, prof?.Rotulo ?? ""), _oQue, _remarcando, true, true);
     }
 
     /// <summary>O formulário da Agenda por cima, preenchido com a vaga (desenhado na camada dos formulários).</summary>
@@ -272,7 +329,7 @@ public partial class ConversasDoWhatsApp
         else
         {
             b.AddAttribute(2, nameof(Formularios.AgendamentoForm.PacienteId), (int?)e.PacienteId);
-            b.AddAttribute(3, nameof(Formularios.AgendamentoForm.Titulo), $"Marcar horário para {e.Nome}");
+            b.AddAttribute(3, nameof(Formularios.AgendamentoForm.Titulo), e.Encaixe ? $"Encaixar horário para {e.Nome}" : $"Marcar horário para {e.Nome}");
             if (e.OQue is { } o)
             {
                 b.AddAttribute(4, nameof(Formularios.AgendamentoForm.ModalidadeCodigo), o.ModalidadeCodigo);
@@ -280,9 +337,10 @@ public partial class ConversasDoWhatsApp
             }
         }
         b.AddAttribute(6, nameof(Formularios.AgendamentoForm.Data), (DateTime?)e.Vaga.Inicio.Date);
-        b.AddAttribute(7, nameof(Formularios.AgendamentoForm.Hora), e.Vaga.Inicio.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture));
-        b.AddAttribute(8, nameof(Formularios.AgendamentoForm.ProfissionalPreferidoId), (int?)e.Vaga.ProfissionalId);
+        if (!e.SemHora) b.AddAttribute(7, nameof(Formularios.AgendamentoForm.Hora), e.Vaga.Inicio.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture));
+        if (e.Vaga.ProfissionalId > 0) b.AddAttribute(8, nameof(Formularios.AgendamentoForm.ProfissionalPreferidoId), (int?)e.Vaga.ProfissionalId);
         if (e.Antes is not null) b.AddAttribute(9, nameof(Formularios.AgendamentoForm.TituloDaEdicao), "Remarcar horário");
+        if (e.Encaixe) b.AddAttribute(12, nameof(Formularios.AgendamentoForm.Encaixe), true);
         b.AddAttribute(10, nameof(Formularios.AgendamentoForm.AoFechar), EventCallback.Factory.Create(this, () => _vagaEscolhida = null));
         b.AddAttribute(11, nameof(Formularios.AgendamentoForm.AoConcluir), EventCallback.Factory.Create<IReadOnlyList<string>>(this, ConcluiuVagaAsync));
         b.CloseComponent();
@@ -319,6 +377,7 @@ public partial class ConversasDoWhatsApp
             : preparou ? "Horário remarcado na agenda. A mensagem ficou pronta no campo: revise e envie." : "Horário remarcado na agenda.");
         if (avisos.Count > 0) await Dialogos.AvisoAsync("Atenção — guias deste horário", string.Join("\n\n", avisos));
         await LerVagasAsync();
+        if (_diaDaAgenda is not null) await LerOcupadosAsync();
     }
 
     /// <summary>"Enviar estes horários": cola as 3 próximas vagas na mensagem (a secretária revisa e envia).</summary>
