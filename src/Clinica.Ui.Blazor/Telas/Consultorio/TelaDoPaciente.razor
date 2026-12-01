@@ -360,8 +360,10 @@
 
     public bool PodeFinalizarSessao => SessaoDoAtendimentoNaTela.PodeFinalizar(_horario, PodeConcluirComAcesso);
 
-    public string RotuloFinalizarSessao => SessaoUsuario.Atual.Perfil == PerfilAcesso.Gerente
-        ? "Concluir sessão" : SessaoDoAtendimentoNaTela.RotuloFinalizar(_horario);
+    /// <summary>O Gerente no horário de OUTRO profissional (no próprio, ele é o médico — FinalizacaoDaSessao.Modo).</summary>
+    private bool GerenteDeOutro => FinalizacaoDaSessao.ComoGerente(SessaoUsuario.Atual.Perfil, SessaoUsuario.Atual.ProfissionalId, _horario?.ProfissionalId);
+
+    public string RotuloFinalizarSessao => GerenteDeOutro ? "Concluir sessão" : SessaoDoAtendimentoNaTela.RotuloFinalizar(_horario);
 
     /// <summary>
     /// "Registrar materiais" (só depois de encerrado, com a política ligada para quem pode) e o
@@ -390,7 +392,7 @@
                         ?? await Janelas.PendenciaDeConclusaoAutomaticaAsync(id);
                 orientacao = aviso is null && horario.FimAtendimentoEm is null;
                 if (horario.FimAtendimentoEm is null)
-                    aviso ??= SessaoUsuario.Atual.Perfil == PerfilAcesso.Gerente
+                    aviso ??= GerenteDeOutro
                         ? FinalizacaoDaSessao.OrientacaoGerente
                         : (await p.GetRequiredService<PoliticaConclusaoService>().ObterAsync()).OrientacaoAoSalvar;
             }
@@ -416,10 +418,6 @@
         if (!PodeConcluirComAcesso) { Avisar(FinalizacaoDaSessao.SemAcesso, erro: true); return; }
         if (ctx.AgendamentoId is not { } id || !PodeFinalizarSessao) { Avisar(FinalizacaoDaSessao.SemAtendimento, erro: true); return; }
 
-        var gerente = SessaoUsuario.Atual.Perfil == PerfilAcesso.Gerente;
-        if (gerente && !await Dialogos.ConfirmarAsync(FinalizacaoDaSessao.PerguntaGerenteTitulo, FinalizacaoDaSessao.PerguntaGerente))
-            return;
-
         // A passagem de enfermagem escrita e não registrada NÃO é gravada aqui (cada uma nasce
         // com a hora do fato): a tela PERGUNTA, para ela não sumir calada.
         if (_guardados.Values.OfType<IPassagemAberta>().Any(x => !x.PassagemEmBranco)
@@ -434,6 +432,18 @@
             var folha = Guardado(FolhaDoAtendimento.Chave, () => new FolhaDoAtendimento(Escopos, ctx));
             if (!folha.Carregada) await folha.CarregarAsync();
 
+            // QUEM finaliza decide COMO (dez/2026): o Gerente no próprio horário é o médico — grava e conclui no mesmo
+            // clique; no de outro, o texto não salvo é gravado antes ou a conclusão é recusada. Nunca fica para trás.
+            var modo = FinalizacaoDaSessao.Modo(SessaoUsuario.Atual.Perfil, SessaoUsuario.Atual.ProfissionalId,
+                _horario?.ProfissionalId, folha.TemAlgoParaGravar, Pode(Permissao.EditarProntuario));
+            if (modo == ModoDeFinalizar.GerenteNaoPodeSalvar) { Avisar(FinalizacaoDaSessao.GerenteNaoPodeSalvar, erro: true); return; }
+            if (modo == ModoDeFinalizar.GerenteConclui
+                && !await Dialogos.ConfirmarAsync(FinalizacaoDaSessao.PerguntaGerenteTitulo, FinalizacaoDaSessao.PerguntaGerente))
+                return;
+            if (modo == ModoDeFinalizar.GerenteSalvaEConclui
+                && !await Dialogos.ConfirmarAsync(FinalizacaoDaSessao.PerguntaGerenteSalvaTitulo, FinalizacaoDaSessao.PerguntaGerenteSalva))
+                return;
+
             if (!folha.TemAlgoParaGravar && folha.EvolucaoId == 0
                 && !await Dialogos.ConfirmarAsync(FinalizacaoDaSessao.EmBrancoTitulo, FinalizacaoDaSessao.EmBranco, perigoso: true))
                 return;
@@ -445,7 +455,9 @@
             if (!Exigir(Permissao.LancarAtendimento, "concluir a sessão e gerar as guias")) return;
 
             // 1) O REGISTRO CLÍNICO — `TemAlgoParaGravar`, NUNCA `!SessaoEmBranco` (parcela 74).
-            if (!gerente && (folha.TemAlgoParaGravar || folha.EvolucaoId != 0) && !await folha.TentarSalvarAsync())
+            var gravar = modo == ModoDeFinalizar.ComoMedico ? folha.TemAlgoParaGravar || folha.EvolucaoId != 0
+                : modo == ModoDeFinalizar.GerenteSalvaEConclui;
+            if (gravar && !await folha.TentarSalvarAsync())
             {
                 Avisar(FinalizacaoDaSessao.NaoGravou, erro: true);
                 return;
