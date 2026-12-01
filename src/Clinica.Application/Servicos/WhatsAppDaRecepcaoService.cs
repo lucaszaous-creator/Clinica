@@ -478,14 +478,11 @@ public sealed partial class WhatsAppDaRecepcaoService(
         => ConversasNaTela.Contagens(painel.Conversas, painel.Sessao.AgentId, aba, agora);
 
     /// <summary>
-    /// Os números das três abas — contados com o MESMO recorte da lista (<see cref="ConversasNaTela.Filtrar"/> sem pílula),
-    /// para a aba nunca prometer uma conversa que ela não mostra (as concluídas por inatividade não entram em aba nenhuma).
+    /// Os números das três abas: a aba sem pílula (<see cref="ConversasNaTela.Filtrar"/> com <c>FiltroDasConversas.Todas</c>)
+    /// mostra exatamente o que <see cref="ConversasNaTela.Contar"/> conta — toda conversa cai em uma aba só.
     /// </summary>
     public static ContagemDaSituacao ContagemDasAbas(PainelDoWhatsApp painel, DateTimeOffset agora)
-    {
-        int N(SituacaoDaConversa aba) => ConversasNaTela.Filtrar(painel.Conversas, FiltroDasConversas.Todas, painel.Sessao.AgentId, null, false, aba, agora).Count;
-        return new(N(SituacaoDaConversa.AAtender), N(SituacaoDaConversa.Resolvidas), N(SituacaoDaConversa.JanelaFechada));
-    }
+        => ConversasNaTela.Contar(painel.Conversas, agora);
 
     // ======================================================================== peças puras
 
