@@ -136,15 +136,35 @@ Tuning para 2 GB de RAM, em `/etc/postgresql/16/main/postgresql.conf`:
 ```
 listen_addresses = '*'
 port = 45432
-max_connections = 60
+max_connections = 100
 shared_buffers = 512MB
 effective_cache_size = 1GB
 work_mem = 8MB
 maintenance_work_mem = 128MB
 ```
 
-`max_connections = 60` supõe o pool capado nas máquinas (passo 6). O padrão do
+`max_connections = 100` (era 60 até 01/12/2026) supõe o pool capado nas máquinas (passo 6). O padrão do
 Npgsql é **100 por app**; sem capar, cinco apps estouram qualquer limite razoável.
+
+**O travamento de 01/12/2026 (15h05–16h10) e o que ficou dele.** As estações somadas encheram as 60 vagas: cada app
+mantinha 4 conexões mínimas, aquecia 6 e só fechava a ociosa depois de 15 min. Ao mesmo tempo, o laço de conclusão
+automática de toda estação esperava num bloqueio (`pg_advisory_xact_lock`) de um horário preso. O cliente desistia da
+espera, e o servidor, que não percebe o cliente sumir enquanto espera um bloqueio, pegava o bloqueio depois para
+ninguém: a sessão ficava "idle in transaction" e a fila seguinte presa atrás.
+
+O que mudou:
+- **Servidor:** `max_connections = 100`, `idle_in_transaction_session_timeout` e `lock_timeout` como rede de proteção.
+- **Apps:** o laço só TENTA o bloqueio (`pg_try_advisory_xact_lock`) e pula a vez. O pool padrão de cada app passa a
+  2 conexões mínimas, ociosas fechadas em 2 min e teto de 15 (`ConexaoRemota`), quando a string não traz outro valor.
+
+⚠️ **`idle_in_transaction_session_timeout` não pode ser menor que ~150 s.** A assinatura pelo tablet (SafeID e A1, área
+congelada) abre a transação, pega o bloqueio do horário e chama o provedor por HTTP com a transação aberta: até 45 s por
+chamada, 2 min no total. Com 30 s, uma assinatura lenta, e COBRADA pelo PSC, seria derrubada no meio.
+`lock_timeout = 20s` pode ficar: quem espera um bloqueio passa a receber erro em 20 s em vez de esperar sem fim.
+
+Recomendado também:
+- `client_connection_check_interval = 10s`: o processo que espera por um cliente que já foi embora é encerrado.
+- `tcp_keepalives_idle = 60`: a conexão morta não vive as 2 h do padrão do sistema.
 
 ## Passo 4 — Os certificados (a fechadura)
 
@@ -363,4 +383,5 @@ também substitui a branch da Neon para os testes de versão de
 | "connection requires a valid client certificate" | máquina sem o `.pfx`, caminho errado na string, ou cert revogado | conferir `C:\ClinicaDB\` e a string |
 | App não abre em nenhuma máquina | VPS fora do ar | painel/ticket do provedor; se demorar: plano B — restaurar o último dump num projeto Neon grátis e trocar a string |
 | "too many connections" | pool sem `Maximum Pool Size` em alguma máquina | conferir a string das máquinas (passo 6) |
+| Telas de 15 a 60 s, erro 53300, sessões "idle in transaction" segurando `pg_advisory_xact_lock` | bloqueio preso (o travamento de 01/12/2026, ver passo 3) | `SELECT pid, state, now()-xact_start, query FROM pg_stat_activity WHERE state LIKE 'idle in%';` e `pg_terminate_backend(pid)`; app atual não espera bloqueio |
 | Lentidão geral | swap exaurido / RAM | `free -h` na VPS; subir plano de RAM é upgrade de painel |
