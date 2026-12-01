@@ -88,6 +88,12 @@ public interface IClienteDoCrm
     /// <summary>POST …/{id}/reopen — reabre uma conversa encerrada.</summary>
     Task<AppConversation> ReabrirAsync(int usuarioId, string conversaId, AppChange mudanca, CancellationToken ct = default);
 
+    /// <summary>
+    /// POST …/{id}/resolved (dez/2026) — "Resolvido" (conclui a conversa no CRM; Reason "scheduled" = Agendado) ou "Não resolvido"
+    /// (reabre). Idempotente; 409 quando a versão é velha. A mensagem nova do paciente a devolve a "A atender" sozinha.
+    /// </summary>
+    Task<AppConversation> MarcarResolvidaAsync(int usuarioId, string conversaId, AppResolved marcacao, CancellationToken ct = default);
+
     /// <summary>POST …/{id}/reassign — devolve à fila (<c>AgentId</c> nulo).</summary>
     Task<AppConversation> DevolverAFilaAsync(int usuarioId, string conversaId, AppChange mudanca, CancellationToken ct = default);
 

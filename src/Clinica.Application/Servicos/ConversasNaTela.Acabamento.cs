@@ -111,7 +111,6 @@ public static partial class ConversasNaTela
         => string.IsNullOrWhiteSpace(detalhe) ? null : tick?.Estado switch
         {
             EstadoDaEntrega.Falhou => "Não entregue. Confira o número ou envie de novo.",
-            EstadoDaEntrega.NaoConfirmada => "O WhatsApp não confirmou a entrega. Confira com a pessoa antes de reenviar.",
             _ => null
         };
 

@@ -294,6 +294,7 @@ public sealed class ClienteDoCrmHttpTests : IDisposable
         await cliente.AssumirAsync(7, "c1", mudanca);
         await cliente.TransferirAsync(7, "c1", mudanca);
         await cliente.ReabrirAsync(7, "c1", mudanca);
+        await cliente.MarcarResolvidaAsync(7, "c1", new AppResolved(1, true, "scheduled")); // dez/2026
         await cliente.DevolverAFilaAsync(7, "c1", mudanca with { AgentId = null });
         await cliente.EncerrarAsync(7, "c1", new AppClose(1, "resolved", "Remarcado"));
         await cliente.LigarFichaAsync(7, "c1", new AppPatientLink(42, "Maria", 1));
@@ -307,7 +308,7 @@ public sealed class ClienteDoCrmHttpTests : IDisposable
 
         var depoisDaEntrada = crm.Pedidos.Skip(3).ToList();
         var escritas = depoisDaEntrada.Where(p => p.Metodo == "POST").ToList();
-        Assert.Equal(11, escritas.Count);
+        Assert.Equal(12, escritas.Count);
         Assert.All(escritas, p => Assert.Equal("csrf-s1", p.Csrf));
         Assert.All(depoisDaEntrada.Where(p => p.Metodo == "GET"), p => Assert.Equal("", p.Csrf));
         Assert.All(depoisDaEntrada, p => Assert.Equal(200, p.Status));
@@ -321,6 +322,8 @@ public sealed class ClienteDoCrmHttpTests : IDisposable
         Assert.Contains("filename=exame.pdf", envio.Corpo);
         Assert.Contains("name=file", envio.Corpo);
         Assert.Contains("\"agentId\":null", escritas.Single(p => p.Caminho.EndsWith("/reassign")).Corpo);
+        var resolvida = escritas.Single(p => p.Caminho == "/api/conversations/c1/resolved").Corpo;
+        Assert.Contains("\"resolved\":true", resolvida); Assert.Contains("\"reason\":\"scheduled\"", resolvida); Assert.Contains("\"version\":1", resolvida);
     }
 
     // ---------- A transferência para uma pessoa: aceitar, recusar, cancelar (25/10) ----------

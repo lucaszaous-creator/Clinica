@@ -1001,6 +1001,11 @@ public sealed class WhatsAppDaRecepcaoServiceTests : IDisposable
         public Task<AppConversation> ReabrirAsync(int usuarioId, string conversaId, AppChange mudanca, CancellationToken ct = default)
             => Task.FromResult(Trocar(conversaId, c => c with { Closed = false, AgentId = mudanca.AgentId }));
 
+        public Task<AppConversation> MarcarResolvidaAsync(int usuarioId, string conversaId, AppResolved marcacao, CancellationToken ct = default)
+            => Task.FromResult(Trocar(conversaId, c => marcacao.Resolved
+                ? c with { Closed = true, InboxState = "resolved", ResolvedAt = DateTimeOffset.UtcNow, ResolvedReason = marcacao.Reason }
+                : c with { Closed = false, InboxState = "attend", ResolvedAt = null, ResolvedBy = null, ResolvedReason = null }));
+
         public Task<AppConversation> DevolverAFilaAsync(int usuarioId, string conversaId, AppChange mudanca, CancellationToken ct = default)
         {
             Mudancas.Add(("reassign", conversaId, mudanca));
