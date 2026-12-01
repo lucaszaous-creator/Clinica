@@ -956,7 +956,7 @@ else
                             @foreach (var dia in AgendaDaConversa.GradeDoMes(primeiro))
                             {
                                 var doMes = dia.Month == primeiro.Month; var tem = doMes && !_carregandoMes && dias.Contains(dia);
-                                <button type="button" class="wa-ag-dia @(doMes ? null : "fora") @(dia < Hoje ? "passado" : null) @(tem ? "tem" : null) @(dia == Hoje ? "hoje" : null) @(_diaDaAgenda == dia ? "sel" : null)" disabled="@(!tem)"
+                                <button type="button" class="wa-ag-dia @(doMes ? null : "fora") @(dia < Hoje ? "passado" : null) @(tem ? "tem" : null) @(dia == Hoje ? "hoje" : null) @(_diaDaAgenda == dia ? "sel" : null)" disabled="@(!(tem || (doMes && dia >= Hoje && a.Paciente is not null && !_carregandoMes)))"
                                         aria-label="@($"{dia.ToString("dddd, dd/MM", Formato.PtBr)}{(tem ? ", tem vaga" : ", sem vaga")}")" aria-pressed="@Bool(_diaDaAgenda == dia)" @onclick="() => EscolherDiaAsync(dia)"><span class="wa-ag-num">@dia.Day</span></button>
                             }
                         </div>
@@ -971,6 +971,26 @@ else
                                 <button type="button" class="wa-ag-slot" disabled="@(!PodeEscrever || _ocupado || _reservando)" title="@(_profissionalDaAgenda is null ? $"{v.Inicio:HH:mm} · {v.Profissional}" : null)" @onclick="() => EscolherVaga(a, v)">@v.Inicio.ToString("HH:mm", Formato.PtBr)@if (_profissionalDaAgenda is null) { <small>@AgendaDaConversa.NomeCurto(v.Profissional)</small> }</button>
                             }
                         </div>
+                        @if (doDia.Count == 0) { <p class="wa-dica">Sem vaga livre neste dia.</p> }
+                        @* O ENCAIXE (pedido do dono, dez/2026): o dia cheio também se marca — por cima de quem está (o choque é aviso
+                           no formulário da Agenda) ou noutro horário com a hora escrita. Só com ficha: o encaixe é de paciente. *@
+                        @if (a.Paciente is not null)
+                        {
+                            <h4 class="wa-ag-sub">Encaixe · horários ocupados</h4>
+                            @if (_carregandoOcupados) { <p class="wa-dica">Lendo a agenda do dia…</p> }
+                            else if (_ocupadosFalhou) { <p class="wa-dica">Não foi possível ler os horários ocupados. Use "Encaixar em outro horário".</p> }
+                            else if (_ocupadosDoDia.Count == 0) { <p class="wa-dica">Nenhum horário ocupado neste dia.</p> }
+                            else
+                            {
+                                <div class="wa-ag-slots">
+                                    @foreach (var o in _ocupadosDoDia)
+                                    {
+                                        <button type="button" class="wa-ag-slot ocupado" disabled="@(!PodeEscrever || _ocupado || _reservando)" title="@($"Encaixar às {o.Inicio:HH:mm} com {o.Profissional} (já está: {o.Paciente})")" @onclick="() => EncaixarEm(a, o)">@o.Inicio.ToString("HH:mm", Formato.PtBr)<small>@AgendaDaConversa.PrimeiroNome(o.Paciente)</small></button>
+                                    }
+                                </div>
+                            }
+                            <button type="button" class="botao mini fantasma" disabled="@(!PodeEscrever || _ocupado || _reservando)" @onclick="() => EncaixarNoDia(a, diaSel)"><Icone Nome="mais" />Encaixar em outro horário</button>
+                        }
                     }
                 }
             </section>

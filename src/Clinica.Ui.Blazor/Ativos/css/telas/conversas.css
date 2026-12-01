@@ -857,6 +857,7 @@ button.wa-citacao:focus-visible{outline:2px solid var(--wa-acao);outline-offset:
 /* Sem ficha (até a reserva): as vagas aparecem para enviar, mas não marcam — nada de seta nem cor de botão. */
 .wa-ag-vaga:disabled{cursor:default}.wa-ag-vaga:disabled .icone{visibility:hidden}
 .wa-ag-slot:disabled{color:var(--wa-cinza);border-color:var(--wa-linha);cursor:default}
+.wa-ag-slot.ocupado{border-style:dashed;color:var(--texto-primario)}.wa-ag-slot.ocupado small{white-space:normal;overflow-wrap:anywhere;text-overflow:clip} /* encaixe (dez/2026): o horário ocupado, por cima de quem está */
 @media (max-width:760px){
   .pagina.wa .wa-ficha{width:100%;border-left:0}
   .wa-botao-agenda-rotulo{display:none}

@@ -308,6 +308,11 @@
     [Parameter] public string? Titulo { get; set; }
     /// <summary>Título da porta de um horário que JÁ EXISTE ("Editar o horário"); nulo = "Remarcar horário".</summary>
     [Parameter] public string? TituloDaEdicao { get; set; }
+    /// <summary>
+    /// Abre com "Registrar como encaixe" já marcado (dez/2026: o encaixe pela Agenda da conversa — a secretária tocou num
+    /// horário OCUPADO). Só pré-marca a caixinha: o choque continua aviso, e as recusas do AgendaService continuam valendo.
+    /// </summary>
+    [Parameter] public bool Encaixe { get; set; }
     [Parameter] public EventCallback AoFechar { get; set; }
     /// <summary>Gravou. Recebe os avisos das GUIAS do salvamento (regeradas na troca de modalidade).</summary>
     [Parameter] public EventCallback<IReadOnlyList<string>> AoConcluir { get; set; }
@@ -418,6 +423,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        _encaixe = Encaixe;
         _titulo = AgendamentoNaTela.Titulo(Edicao, Titulo, TituloDaEdicao);
         if (Data is { } d) _data = DateOnly.FromDateTime(d);
         if (!string.IsNullOrWhiteSpace(Hora)) _hora = Hora.Trim();
@@ -548,7 +554,7 @@
         CarregarCatalogos(_modalidadeDoHorario.Codigo);
 
         _duracao = ag.DuracaoMinutos?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
-        _encaixe = ag.Encaixe;
+        _encaixe = ag.Encaixe || Encaixe;
         _observacoes = ag.Observacoes;
         if (ag.Paciente is { } paciente)
         {

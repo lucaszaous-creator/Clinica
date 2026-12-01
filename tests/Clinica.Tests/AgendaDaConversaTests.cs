@@ -201,4 +201,32 @@ public sealed class AgendaDaConversaTests
             .Should().StartWith("Fernanda, cancelei a sua reserva de ").And.EndWith("14:00. Quando quiser outro horário, é só me chamar por aqui.");
         RascunhosDaConversa.CancelamentoDaReserva(null, antes, Hoje).Should().StartWith("Olá! Cancelei a sua reserva de ");
     }
+
+    [Fact]
+    public void O_encaixe_pela_conversa_lista_os_horarios_ocupados_do_dia_de_quem_esta_no_filtro_com_o_nome_de_quem_esta()
+    {
+        var helena = new Profissional { Id = 1, Nome = "Dra. Helena Duarte", NomeCurto = "Dra. Helena" };
+        var tulio = new Profissional { Id = 2, Nome = "Dr. Túlio Lins", NomeCurto = "Dr. Túlio" };
+        var outro = new Profissional { Id = 3, Nome = "Dr. Fora do Filtro" };
+        var dia = new DateOnly(2026, 12, 2);
+        Agendamento Ag(int h, Profissional? p, string nome, StatusAgendamento st = StatusAgendamento.Agendado, int d = 0)
+            => new() { DataHora = dia.AddDays(d).ToDateTime(new TimeOnly(h, 0)), ProfissionalId = p?.Id, Profissional = p, Paciente = new Paciente { Nome = nome }, Status = st };
+        var doDia = new[]
+        {
+            Ag(14, tulio, "Paciente Exemplo B"),
+            Ag(9, helena, "Paciente Exemplo A"),
+            Ag(10, helena, "Cancelado Exemplo", StatusAgendamento.Cancelado),   // não ocupa
+            Ag(11, null, "Sem Profissional Exemplo"),                            // sem dono: não há em cima de quem encaixar
+            Ag(12, outro, "Outro Profissional Exemplo"),                         // fora do filtro
+            Ag(9, helena, "Outro Dia Exemplo", d: 1),                            // outro dia
+        };
+
+        var ocupados = AgendaDaConversa.Ocupados(doDia, dia, [helena, tulio]);
+
+        ocupados.Select(o => (o.Inicio.Hour, o.Profissional, o.Paciente)).Should().Equal(
+            (9, "Dra. Helena", "Paciente Exemplo A"), (14, "Dr. Túlio", "Paciente Exemplo B"));
+        AgendaDaConversa.Ocupados(doDia, dia, [tulio]).Should().ContainSingle().Which.ProfissionalId.Should().Be(2);
+        AgendaDaConversa.PrimeiroNome("  Maria das Graças ").Should().Be("Maria");
+        AgendaDaConversa.PrimeiroNome(null).Should().Be("Paciente");
+    }
 }
