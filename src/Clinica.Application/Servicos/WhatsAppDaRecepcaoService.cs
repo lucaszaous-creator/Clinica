@@ -450,9 +450,9 @@ public sealed partial class WhatsAppDaRecepcaoService(
     /// o que pede ação na frente, e a mais antiga primeiro (<see cref="ConversasNaTela.OrdenarAsNovas"/>).
     /// </summary>
     public static IReadOnlyList<LinhaDaConversa> Linhas(PainelDoWhatsApp painel, FiltroDasConversas filtro, string? busca,
-        bool soNaoLidas, DateTimeOffset agora)
+        bool soNaoLidas, DateTimeOffset agora, SituacaoDaConversa? aba = null)
     {
-        var linhas = ConversasNaTela.Filtrar(painel.Conversas, filtro, painel.Sessao.AgentId, busca, soNaoLidas)
+        var linhas = ConversasNaTela.Filtrar(painel.Conversas, filtro, painel.Sessao.AgentId, busca, soNaoLidas, aba, agora)
             .Select(c => Linha(painel, c, agora)).ToList();
         return filtro == FiltroDasConversas.Novas ? ConversasNaTela.OrdenarAsNovas(linhas, l => l.Selo) : linhas;
     }
@@ -474,8 +474,18 @@ public sealed partial class WhatsAppDaRecepcaoService(
     }
 
     /// <summary>Os números dos filtros da lista.</summary>
-    public static ContagemDasConversas Contagens(PainelDoWhatsApp painel)
-        => ConversasNaTela.Contagens(painel.Conversas, painel.Sessao.AgentId);
+    public static ContagemDasConversas Contagens(PainelDoWhatsApp painel, SituacaoDaConversa? aba = null, DateTimeOffset? agora = null)
+        => ConversasNaTela.Contagens(painel.Conversas, painel.Sessao.AgentId, aba, agora);
+
+    /// <summary>
+    /// Os números das três abas — contados com o MESMO recorte da lista (<see cref="ConversasNaTela.Filtrar"/> sem pílula),
+    /// para a aba nunca prometer uma conversa que ela não mostra (as concluídas por inatividade não entram em aba nenhuma).
+    /// </summary>
+    public static ContagemDaSituacao ContagemDasAbas(PainelDoWhatsApp painel, DateTimeOffset agora)
+    {
+        int N(SituacaoDaConversa aba) => ConversasNaTela.Filtrar(painel.Conversas, FiltroDasConversas.Todas, painel.Sessao.AgentId, null, false, aba, agora).Count;
+        return new(N(SituacaoDaConversa.AAtender), N(SituacaoDaConversa.Resolvidas), N(SituacaoDaConversa.JanelaFechada));
+    }
 
     // ======================================================================== peças puras
 

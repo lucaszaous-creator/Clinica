@@ -59,12 +59,12 @@ public sealed class SemDorNaTelaDoWhatsAppTests : IClassFixture<BancoDasTelas>, 
         var tipo = typeof(IHostDaTela).Assembly.GetType("Clinica.Ui.Blazor.Telas.ConversasDoWhatsApp")!;
         var tela = _ctx.RenderComponent<Raiz>(p => p.Add(r => r.Tela, tipo));
         tela.WaitForAssertion(() => tela.FindAll(".wa-linha").Should().NotBeEmpty(), Prazo);
-        tela.Clicar(() => tela.FindAll(".wa-filtros .wa-pilula").First(b => b.TextContent.Trim().StartsWith("Tudo", StringComparison.Ordinal)));
         return tela;
     }
 
     private static void AbrirConversa(IRenderedComponent<Raiz> tela, string nome)
     {
+        NaAbaDe(tela, nome);
         tela.Clicar(() => tela.FindAll(".wa-linha").First(e => e.TextContent.Contains(nome, StringComparison.Ordinal)));
         tela.WaitForAssertion(() => tela.Find(".wa-cab-quem h2").TextContent.Should().Contain(nome), Prazo);
     }
@@ -170,5 +170,15 @@ public sealed class SemDorNaTelaDoWhatsAppTests : IClassFixture<BancoDasTelas>, 
         public Task<string?> PerguntarOndeSalvarAsync(string n, string f, string e) => Task.FromResult<string?>(null);
         public Task<string?> PerguntarPastaAsync(string t) => Task.FromResult<string?>(null);
         public Task<string?> GravarArquivoAsync(string c, byte[] b) => Task.FromResult<string?>(null);
+    }
+
+    /// <summary>Dez/2026: sem "Tudo" — a lista abre em "A atender"; a conversa pode estar em outra aba (Resolvidos, Janela fechada).</summary>
+    private static void NaAbaDe(IRenderedComponent<Raiz> tela, string nome)
+    {
+        foreach (var aba in new[] { "A atender", "Janela fechada", "Resolvidos" })
+        {
+            if (tela.FindAll(".wa-linha").Any(e => e.TextContent.Contains(nome, StringComparison.Ordinal))) return;
+            tela.Clicar(() => tela.FindAll(".wa-abas-situacao button").First(b => b.TextContent.Trim().StartsWith(aba, StringComparison.Ordinal)));
+        }
     }
 }

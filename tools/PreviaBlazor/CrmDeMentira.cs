@@ -1983,6 +1983,14 @@ public sealed class CrmDeMentira : IClienteDoCrm
             .Enviada(T(0, 10, 5), Eu, $"Bom dia, Maria! Sem problema. Tenho {RelogioDaPrevia.Quando(opcao1)} ou {RelogioDaPrevia.Quando(opcao2)} "
                 + "com a Dra. Helena. Qual prefere?", "seen")
             .Recebida(T(0, 10, 9), $"{char.ToUpper(RelogioDaPrevia.DiaDaSemana(opcao1)[0])}{RelogioDaPrevia.DiaDaSemana(opcao1)[1..]} às {RelogioDaPrevia.HoraFalada(opcao1)} fica ótimo");
+        // As FOTOS dos tiques (dez/2026): com CLINICA_PREVIA_CRM=tiques a Maria ganha uma resposta em cada estado do envio —
+        // os testes nunca ligam isto (a conversa deles fica como sempre foi).
+        if (string.Equals(Environment.GetEnvironmentVariable(VariavelDoModo)?.Trim(), "tiques", StringComparison.OrdinalIgnoreCase))
+            maria.Enviada(T(0, 10, 10), Eu, "Combinado, Maria!", "seen")
+                .Enviada(T(0, 10, 11), Eu, "Vou reservar o seu horário.", "delivered")
+                .Enviada(T(0, 10, 12), Eu, "Já está na agenda.", "accepted")
+                .Enviada(T(0, 10, 13), Eu, "Qualquer coisa é só chamar.", "uncertain")
+                .Enviada(T(0, 10, 14), Eu, "Até lá!", "failed");
         lista.Add(maria);
 
         // ----- Novo contato: sem ficha, duas mensagens sem resposta.

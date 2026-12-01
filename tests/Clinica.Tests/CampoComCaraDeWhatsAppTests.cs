@@ -53,10 +53,10 @@ public sealed class CampoComCaraDeWhatsAppTests
     [Fact]
     public void As_pilulas_sao_as_do_WhatsApp_e_so_mostram_numero_onde_ha_o_que_fazer()
     {
-        ConversasNaTela.Pilulas.Select(p => p.Rotulo).Should().Equal("Tudo", "Não lidas", "Minhas", "Sem resposta");
+        ConversasNaTela.Pilulas.Select(p => p.Rotulo).Should().Equal("Não lidas", "Minhas", "Sem resposta");
         var c = new ContagemDasConversas(Novas: 1, Minhas: 3, Todas: 9, NaoLidas: 7, SemResposta: 120);
-        ConversasNaTela.Pilulas.Select(p => ConversasNaTela.ContagemDaPilula(p, c)).Should().Equal(null, "7", null, "99+");
-        ConversasNaTela.ContagemDaPilula(ConversasNaTela.Pilulas[1], c with { NaoLidas = 0 }).Should().BeNull("zero não vira número");
+        ConversasNaTela.Pilulas.Select(p => ConversasNaTela.ContagemDaPilula(p, c)).Should().Equal("7", null, "99+");
+        ConversasNaTela.ContagemDaPilula(ConversasNaTela.Pilulas[0], c with { NaoLidas = 0 }).Should().BeNull("zero não vira número");
         ConversasNaTela.PilulaAtual(FiltroDasConversas.Todas, soNaoLidas: true)!.Rotulo.Should().Be("Não lidas");
         ConversasNaTela.PilulaAtual(FiltroDasConversas.Minhas, soNaoLidas: true)!.Rotulo.Should().Be("Minhas");
     }
