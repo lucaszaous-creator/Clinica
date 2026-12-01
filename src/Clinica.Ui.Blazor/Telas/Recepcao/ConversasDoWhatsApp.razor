@@ -1058,7 +1058,10 @@ else
     {
         if (!Pode(Permissao.EditarAgenda)) return;
         _relogio?.Change(Batida, Batida);
-        await LerTudoAsync(silencioso: _painel is not null);
+        // Voltar à aba (dez/2026, medido no Caddy: a lista inteira, 205 KB, e a área de trabalho a cada troca de aba): com a
+        // leitura inteira recente, a volta é a MESMA releitura incremental da batida (?desde=); a inteira fica com o relógio.
+        if (ConversasNaTela.VoltaIncremental(_painel is not null, DateTimeOffset.Now - _ultimaLeituraInteira, LeituraInteira)) await BaterAsync();
+        else await LerTudoAsync(silencioso: _painel is not null);
         await ConsumirPedidoAsync();
     }
 

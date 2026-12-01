@@ -263,6 +263,13 @@ public static partial class ConversasNaTela
     // ---------------------------------------------------------------- ticks
 
     /// <summary>
+    /// A volta à aba WhatsApp relê só o que mudou (o <c>?desde=</c> de 7 s) quando já há painel e a leitura inteira é mais
+    /// nova que o intervalo dela; senão, a inteira (dez/2026: cada troca de aba baixava a lista inteira e a área de trabalho).
+    /// </summary>
+    public static bool VoltaIncremental(bool temPainel, TimeSpan desdeALeituraInteira, TimeSpan intervaloDaInteira)
+        => temPainel && desdeALeituraInteira < intervaloDaInteira;
+
+    /// <summary>
     /// O tick de uma mensagem ENVIADA, pelo <c>Status</c> que o CRM grava (conferido no servidor
     /// real, out/2026 — o comentário do contrato ainda fala em queued/sent/read, que NÃO
     /// existem): <c>sending</c> → enviando; <c>accepted</c> e <c>simulated</c> (demonstração) →
