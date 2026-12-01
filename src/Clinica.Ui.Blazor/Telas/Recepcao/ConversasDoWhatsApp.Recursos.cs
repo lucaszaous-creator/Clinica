@@ -189,7 +189,7 @@ public partial class ConversasDoWhatsApp
     // ---------------------------------------------------------------- pílulas do @SemDor
 
     /// <summary>
-    /// Pede as 2–3 respostas curtas quando a última fala é do paciente e a janela está aberta — uma vez por mensagem dele.
+    /// Pede as 2–3 respostas curtas quando a última fala é do paciente e a janela está aberta — no CLIQUE do botão, uma vez por mensagem dele.
     /// Nunca envia: a escolhida vai para o campo.
     /// </summary>
     private async Task PedirSugestoesAsync(ConversaDoWhatsApp c)
@@ -209,6 +209,15 @@ public partial class ConversasDoWhatsApp
         catch (Exception ex) when (ex is RecusaDoCrm or CrmIndisponivel) { _sugestoes = (conversa.Id, conversa.LastIncoming, []); }
         finally { _pedindoSugestoes = false; }
     }
+
+    /// <summary>
+    /// O botão "Sugestões do @SemDor" (dez/2026, decisão do dono: só no clique). Aparece quando as pílulas caberiam — a última
+    /// fala é do paciente, a janela está aberta e o campo vazio — e ainda não foram pedidas para esta mensagem dele.
+    /// </summary>
+    private bool PodePedirSugestoes(ConversaDoWhatsApp c)
+        => SemDorLigado && c.Conversa is { } conversa && c.Janela.PodeEscreverLivre && string.IsNullOrWhiteSpace(Rascunho(c).Texto)
+           && conversa.Messages.LastOrDefault(m => string.IsNullOrEmpty(m.ReactionTo)) is { Direction: "in" }
+           && !(_sugestoes is { } s && s.Conversa == conversa.Id && s.Ultima == conversa.LastIncoming);
 
     private string[] SugestoesDa(ConversaDoWhatsApp c)
         => _sugestoes is { } s && c.Conversa is { } conversa && s.Conversa == conversa.Id && s.Ultima == conversa.LastIncoming

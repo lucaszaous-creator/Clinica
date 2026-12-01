@@ -546,10 +546,15 @@ public sealed class CrmDeMentira : IClienteDoCrm
     /// <summary>A saudação do menu na prévia.</summary>
     public AppGreeting Saudacao { get; set; } = new(true, "Olá! Bem-vindo(a) à Clínica SemDor (fictícia). Como podemos ajudar?", 1);
 
+    /// <summary>Quantas vezes as pílulas do @SemDor foram pedidas (o teste confere que abrir a conversa não pede).</summary>
+    public int PedidosDeOpcoes => Volatile.Read(ref _pedidosDeOpcoes);
+    private int _pedidosDeOpcoes;
+
     public async Task<AppSemDorOptions> OpcoesDoSemDorAsync(int usuarioId, string conversaId, CancellationToken ct = default)
     {
         await EntrarAsync(ct);
         ConferirSemDor();
+        Interlocked.Increment(ref _pedidosDeOpcoes);
         lock (trava)
         {
             var c = Achar(conversaId);

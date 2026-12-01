@@ -225,6 +225,22 @@ public sealed class ConversaResolveNaTelaTests : IClassFixture<BancoDasTelas>, I
     }
 
     [Fact]
+    public void As_sugestoes_do_SemDor_so_sao_pedidas_no_clique_e_nao_ao_abrir_a_conversa()
+    {
+        // Decisão do dono (dez/2026): cada pedido chamava a IA (~3 s) a cada conversa aberta.
+        var tela = AbrirTela();
+        Filtro(tela, "Tudo");
+        Abrir(tela, "Lúcia");
+        tela.WaitForAssertion(() => tela.FindAll(".wa-sugestao").Should().Contain(b => b.TextContent.Contains("Sugestões do @SemDor")), Prazo);
+        Crm.PedidosDeOpcoes.Should().Be(0, "abrir a conversa não chama a IA");
+
+        tela.Clicar(() => tela.FindAll(".wa-sugestao").First(b => b.TextContent.Contains("Sugestões do @SemDor")));
+
+        tela.WaitForAssertion(() => tela.FindAll(".wa-sugestao").Should().Contain(b => b.TextContent.Contains("Um momento, por favor")), Prazo);
+        Crm.PedidosDeOpcoes.Should().Be(1);
+    }
+
+    [Fact]
     public void A_mensagem_aparece_na_hora_com_o_relogio_e_a_falha_vira_Reenviar_sem_perder_o_texto()
     {
         // O envio na hora (dez/2026): o POST de resposta espera a Meta (1,1 a 1,7 s); o balão não espera.
