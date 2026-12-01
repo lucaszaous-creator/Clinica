@@ -974,7 +974,7 @@ else
                                 <div class="wa-ag-slots">
                                     @foreach (var o in _ocupadosDoDia)
                                     {
-                                        <button type="button" class="wa-ag-slot ocupado" disabled="@(!PodeEscrever || _ocupado || _reservando)" title="@($"Encaixar às {o.Inicio:HH:mm} com {o.Profissional} (já está: {o.Paciente})")" @onclick="() => EncaixarEm(a, o)">@o.Inicio.ToString("HH:mm", Formato.PtBr)<small>@o.Paciente</small></button>
+                                        <button type="button" class="wa-ag-slot ocupado" disabled="@(!PodeEscrever || _ocupado || _reservando)" title="@($"Encaixar às {o.Inicio:HH:mm} com {o.Profissional} (já está: {o.Paciente})")" @onclick="() => EncaixarEm(a, o)">@o.Inicio.ToString("HH:mm", Formato.PtBr)<small>@AgendaDaConversa.PrimeiroNome(o.Paciente)</small></button>
                                     }
                                 </div>
                             }

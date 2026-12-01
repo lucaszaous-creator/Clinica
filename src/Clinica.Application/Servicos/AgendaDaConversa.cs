@@ -141,6 +141,10 @@ public static class AgendaDaConversa
     /// que valem (reserva sem ficha, convênio, preventivo, agenda protegida) continuam no <see cref="AgendaService"/>.
     /// Só o que ocupa a agenda (cancelado e falta não) e só horário com profissional — sem dono não há em cima de quem encaixar.
     /// </summary>
+    /// <summary>O primeiro nome de quem está no horário ocupado (o botão é estreito; o nome inteiro vai no title). Nada corta.</summary>
+    public static string PrimeiroNome(string? nome)
+        => (nome ?? "").Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries) is { Length: > 0 } p ? p[0] : "Paciente";
+
     public static IReadOnlyList<OcupadoNaConversa> Ocupados(IEnumerable<Agendamento> doDia, DateOnly dia, IEnumerable<Profissional> quem)
     {
         var ids = quem.Select(p => p.Id).ToHashSet();

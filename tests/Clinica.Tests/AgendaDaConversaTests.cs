@@ -226,5 +226,7 @@ public sealed class AgendaDaConversaTests
         ocupados.Select(o => (o.Inicio.Hour, o.Profissional, o.Paciente)).Should().Equal(
             (9, "Dra. Helena", "Paciente Exemplo A"), (14, "Dr. Túlio", "Paciente Exemplo B"));
         AgendaDaConversa.Ocupados(doDia, dia, [tulio]).Should().ContainSingle().Which.ProfissionalId.Should().Be(2);
+        AgendaDaConversa.PrimeiroNome("  Maria das Graças ").Should().Be("Maria");
+        AgendaDaConversa.PrimeiroNome(null).Should().Be("Paciente");
     }
 }
