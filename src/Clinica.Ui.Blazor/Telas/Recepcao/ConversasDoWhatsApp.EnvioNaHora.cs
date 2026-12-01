@@ -63,7 +63,9 @@ public partial class ConversasDoWhatsApp
             var nova = await escopo.ServiceProvider.GetRequiredService<WhatsAppDaRecepcaoService>()
                 .ResponderAsync(conversa, local.Text, null, local.Id, citada: local.ReplyToId);
             if (Descartada) return;
-            if (_aberta?.Conversa?.Id == nova.Id) Recompor(nova);
+            // Dois envios seguidos podem voltar fora de ordem: a resposta mais VELHA não desenha por cima da mais nova
+            // (o balão do 2º sumiria até a próxima releitura); ela só tira da lista o que o CRM já tem.
+            if (_aberta?.Conversa is { } atual && atual.Id == nova.Id && nova.Version >= atual.Version) Recompor(nova);
             else if (_envios.TryGetValue(nova.Id, out var p)) { var restam = EnvioNaHora.AindaPendentes(nova, p); if (restam.Count == 0) _envios.Remove(nova.Id); else _envios[nova.Id] = restam.ToList(); }
         }
         catch (CrmIndisponivel ex)
