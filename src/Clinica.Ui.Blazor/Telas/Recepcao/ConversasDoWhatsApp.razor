@@ -1301,7 +1301,7 @@ else
             var aberta = id is null ? await servico.AbrirCasoAsync(painel, caso!) : await servico.AbrirAsync(painel, id, naoLidas, caso);
             if (g != _geracaoConversa || Descartada) return;
             var linhasAntes = _aberta?.LinhaDoTempo.Count ?? 0;
-            _aberta = aberta;
+            _aberta = ComEnvios(aberta);
             PedirFotos();
             _erroConversa = null;
             if (trocou || aberta.LinhaDoTempo.Count != linhasAntes) _rolarAoFim = true;
@@ -1409,7 +1409,7 @@ else
     {
         if (_aberta is not { } a) return;
         var trocouDeConversa = a.Conversa?.Id != nova.Id;
-        _aberta = WhatsAppDaRecepcaoService.Compor(a.Dados with { Conversa = nova, RecebidasJaLidas = nova.Messages.Count(m => m.Direction == "in") }, WhatsAppDaRecepcaoService.Agora);
+        _aberta = ComEnvios(WhatsAppDaRecepcaoService.Compor(a.Dados with { Conversa = nova, RecebidasJaLidas = nova.Messages.Count(m => m.Direction == "in") }, WhatsAppDaRecepcaoService.Agora));
         _rolarAoFim = true;
         if (trocouDeConversa && a.Conversa is null && _rascunhos.Remove("caso-" + a.Caso?.Id, out var r)) _rascunhos[nova.Id] = r;
         // A linha da lista acompanha na hora (responsável, encerrada, ficha); o resto chega na próxima releitura.
@@ -1426,6 +1426,8 @@ else
         var anexo = r.Anexo?.Id;
         var id = r.IdDoEnvio;
         var citada = nota ? null : r.Citada?.Id;
+        // O ENVIO NA HORA (dez/2026): o texto sem anexo aparece já no balão, com o relógio (ConversasDoWhatsApp.EnvioNaHora.cs).
+        if (!nota && anexo is null) { await EnviarNaHoraAsync(c, r, conversa, texto, id, citada); return; }
         var nova = await GravarNoCrmAsync(s => nota ? s.AnotarAsync(conversa, texto, id) : s.ResponderAsync(conversa, texto, anexo, id, citada: citada),
             nota ? "Nota guardada. Só a equipe vê." : null);
         if (nova is null) return;

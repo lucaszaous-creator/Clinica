@@ -1238,9 +1238,18 @@ public sealed class CrmDeMentira : IClienteDoCrm
         }
     }
 
+    /// <summary>
+    /// O ENVIO NA HORA (dez/2026): o teste segura a resposta do POST (o balão tem de estar na tela ANTES dela) e pode fazer
+    /// o próximo envio falhar como o CRM fora do ar. Nulo/falso = como sempre.
+    /// </summary>
+    public TaskCompletionSource? SegurarResposta { get; set; }
+    public bool FalharProximaResposta { get; set; }
+
     public async Task<AppConversation> ResponderAsync(int usuarioId, string conversaId, AppReply resposta, CancellationToken ct = default)
     {
         await EntrarAsync(ct);
+        if (SegurarResposta is { } segura) await segura.Task.WaitAsync(ct);
+        if (FalharProximaResposta) { FalharProximaResposta = false; throw new CrmIndisponivel("O CRM não respondeu (teste)."); }
         lock (trava)
         {
             var c = Achar(conversaId);
