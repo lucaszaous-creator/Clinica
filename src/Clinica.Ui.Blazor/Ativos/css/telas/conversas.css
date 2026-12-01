@@ -709,7 +709,7 @@ mark.wa-achado{background:var(--aviso-suave);color:inherit;border-radius:2px;fon
 /* "!" e "Tentar de novo" (como no WhatsApp): o vermelho só no que não saiu. */
 .wa-falhou{display:flex;align-items:center;gap:var(--space-2);flex-direction:row-reverse}
 .wa-bang{width:20px;height:20px;border-radius:50%;background:var(--wa-erro);color:var(--texto-invertido);font-size:12px;font-weight:800;display:grid;place-items:center;flex:none}
-.wa-falhou-acao{display:flex;gap:var(--space-2);margin-top:4px;padding-top:4px;border-top:1px solid var(--wa-linha);font-size:var(--text-small-size)}
+.wa-falhou-acao{clear:both;display:flex;white-space:nowrap;gap:var(--space-2);margin-top:4px;padding-top:4px;border-top:1px solid var(--wa-linha);font-size:var(--text-small-size)}
 .wa-falhou-acao > span{color:var(--wa-erro);font-weight:600}
 .wa-falhou-acao .link{font-weight:700}
 
