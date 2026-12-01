@@ -98,8 +98,8 @@ public sealed class ConversasNaTelaAcabamentoTests
     {
         var falhou = ConversasNaTela.Tick("failed");
         Assert.Equal("Não entregue. Confira o número ou envie de novo.", ConversasNaTela.ErroDaEntrega(falhou, "(#131026) Receiver is incapable of receiving"));
-        Assert.Equal("O WhatsApp não confirmou a entrega. Confira com a pessoa antes de reenviar.",
-            ConversasNaTela.ErroDaEntrega(ConversasNaTela.Tick("uncertain"), "timeout"));
+        // Dez/2026: sem confirmação é o relógio, sem frase de erro — o CRM confere sozinho e só a falha pede ação.
+        Assert.Null(ConversasNaTela.ErroDaEntrega(ConversasNaTela.Tick("uncertain"), "timeout"));
         Assert.Null(ConversasNaTela.ErroDaEntrega(falhou, " ")); // sem o CRM dizer por quê, o tick já diz
         Assert.Null(ConversasNaTela.ErroDaEntrega(ConversasNaTela.Tick("seen"), "qualquer"));
     }

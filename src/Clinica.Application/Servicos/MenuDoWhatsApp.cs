@@ -201,12 +201,12 @@ public static class MenuDoWhatsApp
 
         if (enviada)
         {
-            if (m.Tick?.Estado is EstadoDaEntrega.Falhou or EstadoDaEntrega.NaoConfirmada)
+            if (m.Tick?.Estado is EstadoDaEntrega.Falhou)
                 itens.Add(new(AcaoNaMensagem.Reenviar, "Reenviar…", "atualizar",
                     semEscrever ?? MotivoParaNaoReenviar(m, janelaLivre, minha), GrupoNovo: true));
             itens.Add(new(AcaoNaMensagem.UsarComoRascunho, "Usar como rascunho", "editar",
                 semEscrever ?? (!temTexto || m.Modelo is not null ? "Só texto escrito vira rascunho (modelo se escolhe em Modelos)" : null),
-                GrupoNovo: m.Tick?.Estado is not (EstadoDaEntrega.Falhou or EstadoDaEntrega.NaoConfirmada)));
+                GrupoNovo: m.Tick?.Estado is not EstadoDaEntrega.Falhou));
         }
 
         if (m.Midia is not null)

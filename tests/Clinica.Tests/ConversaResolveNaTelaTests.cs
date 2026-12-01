@@ -1,6 +1,7 @@
 using AngleSharp.Dom;
 using Bunit;
 using Clinica.Application.Abstracoes;
+using Clinica.Domain;
 using Clinica.Domain.Entities;
 using Clinica.Infrastructure;
 using Clinica.Ui.Blazor.Componentes;
@@ -71,8 +72,12 @@ public sealed class ConversaResolveNaTelaTests : IClassFixture<BancoDasTelas>, I
         return tela;
     }
 
+    // Dez/2026: "Tudo" saiu — sem pílula ligada, a lista é a aba inteira ("A atender").
     private static void Filtro(IRenderedComponent<Raiz> tela, string nome)
-        => tela.Clicar(() => tela.FindAll(".wa-filtros button").First(b => b.TextContent.Contains(nome)));
+    {
+        if (nome == "Tudo") return;
+        tela.Clicar(() => tela.FindAll(".wa-filtros button").First(b => b.TextContent.Contains(nome)));
+    }
 
     private static void Abrir(IRenderedComponent<Raiz> tela, string nome)
     {
@@ -233,6 +238,81 @@ public sealed class ConversaResolveNaTelaTests : IClassFixture<BancoDasTelas>, I
 
         tela.WaitForAssertion(() => tela.FindAll(".wa-sugestao").Should().Contain(b => b.TextContent.Contains("Um momento, por favor")), Prazo);
         Crm.PedidosDeOpcoes.Should().Be(1);
+    }
+
+    [Fact]
+    public void A_mensagem_aparece_na_hora_com_o_relogio_e_a_falha_vira_Reenviar_sem_perder_o_texto()
+    {
+        // O envio na hora (dez/2026): o POST de resposta espera a Meta (1,1 a 1,7 s); o balão não espera.
+        var tela = AbrirTela();
+        Filtro(tela, "Minhas");
+        Abrir(tela, "Roberto");
+        tela.WaitForAssertion(() => tela.Find(".wa-escrever textarea"), Prazo);
+        var segura = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Crm.SegurarResposta = segura;
+        tela.Digitar(() => tela.Find(".wa-escrever textarea"), "Mensagem de exemplo na hora");
+        tela.Clicar(() => tela.Find(".wa-enviar"));
+
+        tela.WaitForAssertion(() => tela.FindAll(".wa-m.enviada").Last().TextContent.Should().Contain("Mensagem de exemplo na hora"), NaHora);
+        tela.FindAll(".wa-m.enviada").Last().QuerySelector(".wa-tick")!.GetAttribute("title").Should().Be("Enviando");
+        tela.Find(".wa-escrever textarea").GetAttribute("value").Should().BeNullOrEmpty("o campo esvazia na hora");
+
+        Crm.FalharProximaResposta = true;
+        Crm.SegurarResposta = null;
+        segura.SetResult();
+        tela.WaitForAssertion(() => tela.FindAll(".wa-m.enviada").Last().TextContent.Should().Contain("Não enviada").And.Contain("Mensagem de exemplo na hora"), Prazo);
+
+        // Reenviar: o MESMO envio (mesmo Id) sai e o CRM o devolve uma vez só.
+        tela.Clicar(() => tela.FindAll(".wa-m.enviada").Last().QuerySelectorAll("button").First(b => b.TextContent.Trim() == "Reenviar"));
+        tela.WaitForAssertion(() => tela.FindAll(".wa-m.enviada").Last().TextContent.Should().NotContain("Não enviada"), Prazo);
+        tela.FindAll(".wa-m.enviada").Count(m => m.TextContent.Contains("Mensagem de exemplo na hora")).Should().Be(1);
+        Crm.AbrirConversaAsync(0, CrmDeMentira.Ids.Roberto).GetAwaiter().GetResult().Messages.Count(m => m.Text == "Mensagem de exemplo na hora").Should().Be(1);
+    }
+
+    [Fact]
+    public async Task O_encaixe_pela_conversa_abre_o_formulario_da_agenda_no_horario_ocupado_com_o_encaixe_marcado()
+    {
+        // Pedido do dono (dez/2026): "o CRM não permite agendar outro paciente para um horário já ocupado, libere-o!"
+        var dia = DateOnly.FromDateTime(DateTime.Today.AddDays(1));
+        using (var db = Db())
+        {
+            var outro = await db.Pacientes.FirstAsync(p => p.Nome != PessoasDoWhatsApp.Roberto.Nome);
+            foreach (var p in await db.Profissionais.Where(p => p.Ativo).ToListAsync())
+                db.Agendamentos.Add(new Agendamento { PacienteId = outro.Id, ProfissionalId = p.Id, DataHora = dia.ToDateTime(new TimeOnly(10, 0)),
+                    ModalidadePrevista = ModalidadeAtendimento.AcupunturaSimples, ModalidadeCodigo = "AcupunturaSimples", Status = StatusAgendamento.Agendado });
+            await db.SaveChangesAsync();
+        }
+        var tela = AbrirTela();
+        Filtro(tela, "Minhas");
+        Abrir(tela, "Roberto");
+        tela.WaitForAssertion(() => tela.FindAll(".wa-ag-dia").Should().NotBeEmpty(), Prazo);
+        if (dia.Month != DateTime.Today.Month) tela.Clicar(() => tela.Find("[aria-label='Próximo mês']"));
+        tela.WaitForAssertion(() => tela.FindAll(".wa-ag-dia:not(.fora)").Should().Contain(d => d.TextContent.Trim() == dia.Day.ToString()), Prazo);
+
+        tela.Clicar(() => tela.FindAll(".wa-ag-dia:not(.fora)").First(d => d.TextContent.Trim() == dia.Day.ToString()));
+        tela.WaitForAssertion(() => tela.FindAll(".wa-ag-slot.ocupado").Should().Contain(b => b.TextContent.Contains("10:00")), Prazo);
+        tela.Clicar(() => tela.FindAll(".wa-ag-slot.ocupado").First(b => b.TextContent.Contains("10:00")));
+
+        tela.WaitForAssertion(() => tela.Find(".modal").TextContent.Should().Contain($"Encaixar horário para {PessoasDoWhatsApp.Roberto.Nome}"), NaHora);
+        tela.Find("#agf-encaixe").HasAttribute("checked").Should().BeTrue("o encaixe já vem marcado");
+        // O choque com o outro paciente é AVISO no formulário (o Salvar continua aceso), não bloqueio.
+        tela.WaitForAssertion(() => tela.Find(".modal").TextContent.Should().Contain("já atende"), Prazo);
+        tela.FindAll(".modal-rodape button").Last().HasAttribute("disabled").Should().BeFalse();
+    }
+
+    [Fact]
+    public void Encaixar_em_outro_horario_abre_o_formulario_no_dia_com_a_hora_a_escrever()
+    {
+        var tela = AbrirTela();
+        Filtro(tela, "Minhas");
+        Abrir(tela, "Roberto");
+        tela.WaitForAssertion(() => tela.FindAll(".wa-ag-dia.tem").Should().NotBeEmpty(), Prazo);
+        tela.Clicar(() => tela.FindAll(".wa-ag-dia.tem").First());
+        tela.WaitForAssertion(() => tela.FindAll("button").Should().Contain(b => b.TextContent.Contains("Encaixar em outro horário")), Prazo);
+        tela.Clicar(() => tela.FindAll("button").First(b => b.TextContent.Contains("Encaixar em outro horário")));
+
+        tela.WaitForAssertion(() => tela.Find(".modal").TextContent.Should().Contain("Encaixar horário para"), NaHora);
+        tela.Find("#agf-encaixe").HasAttribute("checked").Should().BeTrue();
     }
 
     private sealed class HostMudo : IHostDaTela

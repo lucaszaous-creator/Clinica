@@ -709,7 +709,7 @@ mark.wa-achado{background:var(--aviso-suave);color:inherit;border-radius:2px;fon
 /* "!" e "Tentar de novo" (como no WhatsApp): o vermelho só no que não saiu. */
 .wa-falhou{display:flex;align-items:center;gap:var(--space-2);flex-direction:row-reverse}
 .wa-bang{width:20px;height:20px;border-radius:50%;background:var(--wa-erro);color:var(--texto-invertido);font-size:12px;font-weight:800;display:grid;place-items:center;flex:none}
-.wa-falhou-acao{display:flex;gap:var(--space-2);margin-top:4px;padding-top:4px;border-top:1px solid var(--wa-linha);font-size:var(--text-small-size)}
+.wa-falhou-acao{clear:both;display:flex;white-space:nowrap;gap:var(--space-2);margin-top:4px;padding-top:4px;border-top:1px solid var(--wa-linha);font-size:var(--text-small-size)}
 .wa-falhou-acao > span{color:var(--wa-erro);font-weight:600}
 .wa-falhou-acao .link{font-weight:700}
 
@@ -857,6 +857,7 @@ button.wa-citacao:focus-visible{outline:2px solid var(--wa-acao);outline-offset:
 /* Sem ficha (até a reserva): as vagas aparecem para enviar, mas não marcam — nada de seta nem cor de botão. */
 .wa-ag-vaga:disabled{cursor:default}.wa-ag-vaga:disabled .icone{visibility:hidden}
 .wa-ag-slot:disabled{color:var(--wa-cinza);border-color:var(--wa-linha);cursor:default}
+.wa-ag-slot.ocupado{border-style:dashed;color:var(--texto-primario)}.wa-ag-slot.ocupado small{white-space:normal;overflow-wrap:anywhere;text-overflow:clip} /* encaixe (dez/2026): o horário ocupado, por cima de quem está */
 @media (max-width:760px){
   .pagina.wa .wa-ficha{width:100%;border-left:0}
   .wa-botao-agenda-rotulo{display:none}
@@ -877,3 +878,24 @@ button.wa-citacao:focus-visible{outline:2px solid var(--wa-acao);outline-offset:
 .wa-ag-reservar-acoes{justify-content:flex-end}
 @media (max-width:760px){.wa-ag-campo .campo{font-size:16px}.wa-ag-reservar-acoes .botao{flex:1}}
 .wa-ag-reserva .botoes-linha{flex-wrap:wrap}.wa-ag-reserva .botao{white-space:nowrap}
+/* ===== A SITUAÇÃO DA CONVERSA (dez/2026, opção A aprovada pelo dono): as abas acima das pílulas e o "Não resolvido |
+   Resolvido" com um toque — ao lado de Agenda no computador, na linha da janela no celular (não aperta o nome). ===== */
+.wa-abas-situacao{display:flex;gap:2px;margin:var(--space-2) 0 6px;padding:2px;border:1px solid var(--borda);border-radius:999px;background:var(--superficie)}
+.wa-abas-situacao button{flex:1 1 auto;min-width:0;min-height:32px;padding:0 8px;border:0;border-radius:999px;background:transparent;
+  font:inherit;font-size:var(--text-small-size);font-weight:600;color:var(--texto-secundario);display:inline-flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap;overflow:hidden;cursor:pointer}
+.wa-abas-situacao button b{font-variant-numeric:tabular-nums;flex:none}
+.wa-abas-situacao button[aria-pressed="true"]{background:var(--wa-acao-suave);color:var(--wa-acao)}
+.wa-resolvido{display:inline-flex;padding:2px;border:1px solid var(--borda);border-radius:var(--radius-control);background:var(--superficie);flex:none}
+.wa-resolvido button{min-height:32px;padding:0 12px;border:0;border-radius:calc(var(--radius-control) - 2px);background:transparent;font:inherit;font-size:var(--text-small-size);font-weight:600;color:var(--texto-secundario);white-space:nowrap;cursor:pointer}
+.wa-resolvido button[aria-pressed="true"]:first-child{background:var(--wa-acao-suave);color:var(--wa-acao)}
+.wa-resolvido button[aria-pressed="true"]:last-child{background:var(--sucesso);color:var(--texto-invertido)}
+.wa-resolvido button:disabled{cursor:default;opacity:.6}
+.wa-resolvido-estreito{display:none;margin-left:auto}
+@media (max-width:760px){
+  .wa-resolvido-largo{display:none}
+  .wa-faixa{flex-wrap:wrap;row-gap:6px}
+  .wa-resolvido-estreito{display:inline-flex}
+  .wa-abas-situacao button,.wa-resolvido button{min-height:44px}
+}
+/* O selo da situação é o segundo da linha: com pouco espaço, o rodapé quebra em vez de cortar o "Você" (dez/2026). */
+.wa-linha-rodape{flex-wrap:wrap;row-gap:4px}

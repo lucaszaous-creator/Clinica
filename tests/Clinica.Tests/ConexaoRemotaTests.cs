@@ -15,6 +15,7 @@ public class ConexaoRemotaTests
         Assert.Equal(ConexaoRemota.MinimoNoPool, b.MinPoolSize);
         Assert.Equal(ConexaoRemota.KeepAliveSegundos, b.KeepAlive);
         Assert.Equal(ConexaoRemota.OciosaSegundos, b.ConnectionIdleLifetime);
+        Assert.Equal(ConexaoRemota.MaximoNoPool, b.MaxPoolSize); // dez/2026: teto por app (as estações somadas enchiam o banco)
         Assert.Equal("segredo", b.Password); // a senha atravessa: sem ela o pool não autentica
     }
 
@@ -22,8 +23,9 @@ public class ConexaoRemotaTests
     public void Respeita_valores_explicitos_e_pool_desligado()
     {
         var b = new NpgsqlConnectionStringBuilder(ConexaoRemota.Ajustar(
-            "Host=vps;Username=app;Minimum Pool Size=5;Keepalive=10;Connection Idle Lifetime=60"));
+            "Host=vps;Username=app;Minimum Pool Size=5;Keepalive=10;Connection Idle Lifetime=60;Maximum Pool Size=40"));
         Assert.Equal(5, b.MinPoolSize);
+        Assert.Equal(40, b.MaxPoolSize);
         Assert.Equal(10, b.KeepAlive);
         Assert.Equal(60, b.ConnectionIdleLifetime);
 

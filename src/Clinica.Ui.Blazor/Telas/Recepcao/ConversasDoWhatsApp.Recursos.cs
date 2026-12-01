@@ -257,8 +257,10 @@ public partial class ConversasDoWhatsApp
     // ---------------------------------------------------------------- "Tentar de novo"
 
     private Task TentarDeNovoAsync(ConversaDoWhatsApp c, ItemDaConversa m)
-        => c.Conversa is { } conversa && m.Id is { } id
-            ? GravarNoCrmAsync(s => s.TentarDeNovoAsync(conversa, id), "Enviada de novo.", "enviar de novo")
+        => c.Conversa is { } conversa && m.Id is { } id && EnvioLocal(conversa.Id, id) is { } local
+            ? ReenviarNaHoraAsync(conversa, local) // o balão que não chegou ao CRM: o MESMO Id (EnvioNaHora)
+            : c.Conversa is { } conversa2 && m.Id is { } id2
+            ? GravarNoCrmAsync(s => s.TentarDeNovoAsync(conversa2, id2), "Enviada de novo.", "enviar de novo")
             : Task.CompletedTask;
 
     // ---------------------------------------------------------------- colar print e arrastar arquivo (js/conversa-do-whatsapp.js)

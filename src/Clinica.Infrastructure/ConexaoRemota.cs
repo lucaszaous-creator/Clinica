@@ -18,8 +18,17 @@ namespace Clinica.Infrastructure;
 /// </remarks>
 public static class ConexaoRemota
 {
-    /// <summary>Conexões que ficam abertas mesmo ociosas.</summary>
-    public const int MinimoNoPool = 4;
+    /// <summary>
+    /// Conexões que ficam abertas mesmo ociosas. Era 4 (com 6 aquecidas e 15 min de ociosa) até dez/2026, quando as
+    /// estações somadas encheram o banco (max_connections) e a recepção travou: 2 mantêm a tela rápida sem segurar vagas.
+    /// </summary>
+    public const int MinimoNoPool = 2;
+
+    /// <summary>
+    /// Teto de conexões por app (o padrão do Npgsql é 100). Cabe a leitura paralela (<see cref="AquecidasNaAbertura"/>) com folga;
+    /// sem teto, um app com problema sozinho esgotava as vagas do servidor (dez/2026).
+    /// </summary>
+    public const int MaximoNoPool = 15;
 
     /// <summary>
     /// Conexões abertas na abertura do app, enquanto a pessoa digita o login: as leituras que a
@@ -34,7 +43,7 @@ public static class ConexaoRemota
     public const int KeepAliveSegundos = 30;
 
     /// <summary>Tempo que uma conexão ACIMA do mínimo fica ociosa antes de ser fechada.</summary>
-    public const int OciosaSegundos = 900;
+    public const int OciosaSegundos = 120;
 
     /// <summary>
     /// Prazo para ABRIR uma conexão (o padrão do Npgsql é 15 s). Abrir custa 2,7–4,7 s no
@@ -58,6 +67,7 @@ public static class ConexaoRemota
         try { b = new NpgsqlConnectionStringBuilder(connectionString); }
         catch (ArgumentException) { return connectionString; } // quem decide o erro é a abertura, com a frase dela
         if (!b.Pooling) return connectionString;
+        if (b.MaxPoolSize == 100) b.MaxPoolSize = MaximoNoPool;
         if (b.MinPoolSize == 0) b.MinPoolSize = Math.Min(MinimoNoPool, b.MaxPoolSize);
         if (b.KeepAlive == 0) b.KeepAlive = KeepAliveSegundos;
         if (b.ConnectionIdleLifetime == 300) b.ConnectionIdleLifetime = OciosaSegundos;

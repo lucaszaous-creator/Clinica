@@ -74,7 +74,7 @@ public sealed class AcabamentoDoWhatsAppNaTelaTests : IClassFixture<BancoDasTela
 
     private static void AbrirConversa(IRenderedComponent<Raiz> tela, string nome)
     {
-        tela.Clicar(() => tela.FindAll(".wa-filtros .wa-pilula").First(b => b.TextContent.Trim().StartsWith("Tudo", StringComparison.Ordinal)));
+        NaAbaDe(tela, nome);
         tela.Clicar(() => tela.FindAll(".wa-linha").First(e => e.TextContent.Contains(nome, StringComparison.Ordinal)));
         tela.WaitForAssertion(() => tela.Find(".wa-cab-quem h2").TextContent.Should().Contain(nome), Prazo);
     }
@@ -246,9 +246,14 @@ public sealed class AcabamentoDoWhatsAppNaTelaTests : IClassFixture<BancoDasTela
 
         tela.WaitForAssertion(() => tela.Find(".wa-sem-ligacao").TextContent.Should().Contain("Sem ligação com o WhatsApp desde")
             .And.Contain("O que você enviar agora pode não sair"), Prazo);
-        tela.Find(".wa-recado").TextContent.Should().Contain("Sem ligação com o WhatsApp da clínica agora. Nada foi alterado").And.NotContain("CRM");
         tela.Find(".wa-lista-rodape").TextContent.Should().Contain("Sem ligação desde");
-        Campo(tela).Should().Be("Pode ser terça às 14h", "o que ela escreveu não se perde");
+        tela.Find(".wa-sem-ligacao").TextContent.Should().NotContain("CRM");
+        // O ENVIO NA HORA (dez/2026): o que ela escreveu não se perde — fica no balão "! Não enviada · Reenviar" (mesmo Id).
+        tela.WaitForAssertion(() =>
+        {
+            var falhou = tela.FindAll(".wa-falhou").Single(m => m.TextContent.Contains("Pode ser terça às 14h"));
+            falhou.QuerySelector(".wa-falhou-acao")!.TextContent.Should().Contain("Não enviada").And.Contain("Reenviar");
+        }, Prazo);
     }
 
     private sealed class HostMudo : IHostDaTela
@@ -263,5 +268,15 @@ public sealed class AcabamentoDoWhatsAppNaTelaTests : IClassFixture<BancoDasTela
         public Task<string?> PerguntarOndeSalvarAsync(string n, string f, string e) => Task.FromResult<string?>(null);
         public Task<string?> PerguntarPastaAsync(string t) => Task.FromResult<string?>(null);
         public Task<string?> GravarArquivoAsync(string c, byte[] b) => Task.FromResult<string?>(null);
+    }
+
+    /// <summary>Dez/2026: sem "Tudo" — a lista abre em "A atender"; a conversa pode estar em outra aba (Resolvidos, Janela fechada).</summary>
+    private static void NaAbaDe(IRenderedComponent<Raiz> tela, string nome)
+    {
+        foreach (var aba in new[] { "A atender", "Janela fechada", "Resolvidos" })
+        {
+            if (tela.FindAll(".wa-linha").Any(e => e.TextContent.Contains(nome, StringComparison.Ordinal))) return;
+            tela.Clicar(() => tela.FindAll(".wa-abas-situacao button").First(b => b.TextContent.Trim().StartsWith(aba, StringComparison.Ordinal)));
+        }
     }
 }

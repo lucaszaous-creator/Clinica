@@ -115,8 +115,10 @@ public sealed class MidiaDoWhatsAppNaTelaTests : IClassFixture<BancoDasTelas>, I
             tela.FindAll(".wa-linha").First(l => l.TextContent.Contains("João")).QuerySelector(".avatar.com-foto img").Should().NotBeNull();
             tela.Find(".wa-pessoa .avatar.com-foto img").Should().NotBeNull();
         }, Prazo);
-        tela.FindAll(".wa-linha").First(l => l.TextContent.Contains("Carlos")).QuerySelector(".avatar.com-foto").Should().BeNull();
         tela.Find(".wa-cab .avatar.com-foto .wa-canal").Should().NotBeNull("o selo do canal continua sobre a foto");
+        // O Carlos (sem retrato) não escreve há mais de 24 h: está na aba "Janela fechada" (dez/2026).
+        tela.Clicar(() => tela.FindAll(".wa-abas-situacao button").First(b => b.TextContent.Trim().StartsWith("Janela fechada", StringComparison.Ordinal)));
+        tela.WaitForAssertion(() => tela.FindAll(".wa-linha").First(l => l.TextContent.Contains("Carlos")).QuerySelector(".avatar.com-foto").Should().BeNull(), Prazo);
     }
 
     [Fact]

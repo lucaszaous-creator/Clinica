@@ -143,8 +143,9 @@ public sealed class ConversasNaTelaTests
     [InlineData("seen", EstadoDaEntrega.Lida, "Lida", "info")]
     [InlineData("SEEN", EstadoDaEntrega.Lida, "Lida", "info")]
     [InlineData("failed", EstadoDaEntrega.Falhou, "Falhou", "perigo")]
-    [InlineData("uncertain", EstadoDaEntrega.NaoConfirmada, "Envio não confirmado: confira antes de reenviar", "aviso")]
-    [InlineData("algo-novo", EstadoDaEntrega.NaoConfirmada, "Envio não confirmado: confira antes de reenviar", "aviso")]
+    // Dez/2026: sem confirmação é o relógio — o CRM confere sozinho (webhook e um reenvio) e só a falha pede ação.
+    [InlineData("uncertain", EstadoDaEntrega.Enviando, "Aguardando confirmação", "neutro")]
+    [InlineData("algo-novo", EstadoDaEntrega.Enviando, "Aguardando confirmação", "neutro")]
     public void O_tick_traduz_cada_status_que_o_CRM_grava(string status, EstadoDaEntrega estado, string texto, string tom)
     {
         var tick = ConversasNaTela.Tick(status);

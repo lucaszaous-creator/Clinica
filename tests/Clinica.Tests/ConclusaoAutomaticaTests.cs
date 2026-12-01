@@ -74,6 +74,60 @@ public sealed partial class AtendimentoTabletTests
         Assert.Equal(h.AtendimentoId, e.AtendimentoId); Assert.Single(await db.Atendimentos.ToListAsync());
     }
 
+    // Dez/2026 (a recepção travou 1 h): a ficha com convênio A DEFINIR recusava a conclusão SEMPRE, e o laço de toda
+    // estação a retentava a cada minuto (300+ vezes por dia cada uma), com o bloqueio do horário na mão. Agora ela nem é
+    // candidata: a pendência diz o que fazer, e definir o convênio (ou marcar o horário como particular) a devolve.
+    [Fact] public async Task Convenio_a_definir_nao_e_candidato_e_a_pendencia_diz_o_que_fazer()
+    {
+        var agora = await PrepararPrazo();
+        var paciente = await db.Pacientes.SingleAsync(p => p.Id == horario.PacienteId);
+        paciente.ConvenioCodigo = "adefinir"; // a coluna, sem diferenciar maiúsculas (a propriedade da ficha também não)
+        await db.SaveChangesAsync();
+        Assert.True(paciente.ConvenioADefinir);
+        Assert.DoesNotContain(horario.Id, await Automatico.CandidatosAsync(agora));
+        Assert.False(await Automatico.ConcluirSeVencidoAsync(horario.Id, agora)); // sem exceção, sem nada gravado
+        Assert.Null((await db.Agendamentos.AsNoTracking().SingleAsync(a => a.Id == horario.Id)).FimAtendimentoEm);
+        var pendencia = Assert.Single(await Automatico.PendenciasAsync(agora), x => x.AgendamentoId == horario.Id);
+        Assert.Equal(ConclusaoAutomaticaService.ConvenioADefinir, pendencia.Motivo);
+
+        // A conclusão limpa o rastreamento (releitura dentro da transação): relê antes de mexer.
+        var h = await db.Agendamentos.SingleAsync(x => x.Id == horario.Id);
+        h.Particular = true; await db.SaveChangesAsync(); // escolha registrada: passa
+        Assert.Contains(horario.Id, await Automatico.CandidatosAsync(agora));
+        paciente = await db.Pacientes.SingleAsync(p => p.Id == horario.PacienteId);
+        h.Particular = false; paciente.ConvenioCodigo = null; paciente.Convenio = Convenio.UnimedPadrao; await db.SaveChangesAsync();
+        Assert.Contains(horario.Id, await Automatico.CandidatosAsync(agora)); // convênio definido: volta sozinha
+        Assert.True(await Automatico.ConcluirSeVencidoAsync(horario.Id, agora));
+    }
+
+    [Fact] public void Falha_inesperada_so_volta_depois_do_intervalo_longo_na_mesma_estacao()
+    {
+        var espera = new EsperaDepoisDaFalha(); var t0 = new DateTime(2026, 12, 1, 15, 0, 0);
+        Assert.False(espera.Esperando("sessao", 1241, t0));
+        espera.Falhou("sessao", 1241, t0);
+        Assert.True(espera.Esperando("sessao", 1241, t0.AddMinutes(1)));   // não a cada minuto
+        Assert.False(espera.Esperando("sessao", 1718, t0.AddMinutes(1)));  // as outras seguem
+        Assert.False(espera.Esperando("profissional", 1241, t0.AddMinutes(1))); // por etapa
+        Assert.False(espera.Esperando("sessao", 1241, t0 + EsperaDepoisDaFalha.Intervalo)); // depois do intervalo, tenta de novo
+    }
+
+    // O bloqueio sem espera (pg_try_advisory_xact_lock) só existe no Postgres: com o horário bloqueado por OUTRA conexão, o
+    // laço pula a vez NA HORA (antes esperava, o cliente desistia e o servidor pegava o bloqueio para ninguém).
+    [Fact] public async Task Horario_bloqueado_por_outra_estacao_pula_a_vez_sem_esperar()
+    {
+        var agora = await PrepararPrazo();
+        if (!BancoDosTestes.NoPostgres) return; // SQLite não tem bloqueio consultivo; a rede é a suíte com CLINICA_TESTES_POSTGRES
+        await using var outra = new Npgsql.NpgsqlConnection(db.Database.GetDbConnection().ConnectionString);
+        await outra.OpenAsync();
+        await using var tx = await outra.BeginTransactionAsync();
+        await using (var c = new Npgsql.NpgsqlCommand($"SELECT pg_advisory_xact_lock(20260916, {horario.Id})", outra, tx)) await c.ExecuteNonQueryAsync();
+        var relogio = System.Diagnostics.Stopwatch.StartNew();
+        Assert.False(await Automatico.ConcluirSeVencidoAsync(horario.Id, agora));
+        Assert.True(relogio.Elapsed < TimeSpan.FromSeconds(5), $"esperou {relogio.Elapsed}");
+        await tx.RollbackAsync();
+        Assert.True(await Automatico.ConcluirSeVencidoAsync(horario.Id, agora));
+    }
+
     // Em produção o AddClinica liga o EnableRetryOnFailure do Npgsql, e o EF recusa transação
     // aberta à mão sob estratégia que repete. O SQLite dos outros testes não tem estratégia e
     // passava com o defeito: em produção, toda conclusão automática estourava e as sessões

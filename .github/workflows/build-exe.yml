@@ -110,7 +110,9 @@ jobs:
   # ============================================================
   responsivo:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    # 60 (era 40) desde dez/2026: o apt das dependências do WebKit (--with-deps) passou a levar 23–29 min no espelho da
+    # Ubuntu do runner, e a varredura (~10–15 min) era cortada no meio — o #420 e o #422 caíram assim, sem defeito no código.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
 

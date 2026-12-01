@@ -1243,9 +1243,27 @@ public sealed class CrmDeMentira : IClienteDoCrm
         }
     }
 
+    /// <summary>
+    /// O ENVIO NA HORA (dez/2026): o teste segura a resposta do POST (o balão tem de estar na tela ANTES dela) e pode fazer
+    /// o próximo envio falhar como o CRM fora do ar. Nulo/falso = como sempre.
+    /// </summary>
+    public TaskCompletionSource? SegurarResposta { get; set; }
+    public bool FalharProximaResposta { get; set; }
+
+    /// <summary>
+    /// Só na prévia aberta à mão (fotos do relógio): CLINICA_PREVIA_ENVIO_MS segura cada resposta como a espera da Meta
+    /// (1,1 a 1,7 s em produção) e CLINICA_PREVIA_ENVIO_FALHA=1 faz o PRIMEIRO envio falhar (o Reenviar passa).
+    /// </summary>
+    private static readonly int AtrasoDoEnvio = int.TryParse(Environment.GetEnvironmentVariable("CLINICA_PREVIA_ENVIO_MS"), out var ms) ? ms : 0;
+    private int _falhasDaPrevia = Environment.GetEnvironmentVariable("CLINICA_PREVIA_ENVIO_FALHA") == "1" ? 1 : 0;
+
     public async Task<AppConversation> ResponderAsync(int usuarioId, string conversaId, AppReply resposta, CancellationToken ct = default)
     {
         await EntrarAsync(ct);
+        if (SegurarResposta is { } segura) await segura.Task.WaitAsync(ct);
+        if (AtrasoDoEnvio > 0) await Task.Delay(AtrasoDoEnvio, ct);
+        if (Interlocked.Exchange(ref _falhasDaPrevia, 0) == 1) throw new CrmIndisponivel("O CRM não respondeu (prévia).");
+        if (FalharProximaResposta) { FalharProximaResposta = false; throw new CrmIndisponivel("O CRM não respondeu (teste)."); }
         lock (trava)
         {
             var c = Achar(conversaId);
@@ -1432,6 +1450,38 @@ public sealed class CrmDeMentira : IClienteDoCrm
             c.AgentId = Eu;
             var agora = DateTimeOffset.UtcNow;
             c.Audit.Add(new(agora, Nome(Eu), "Reabriu e assumiu o atendimento humano"));
+            Gravar(c, agora);
+            return Foto(c);
+        }
+    }
+
+    public async Task<AppConversation> MarcarResolvidaAsync(int usuarioId, string conversaId, AppResolved marcacao, CancellationToken ct = default)
+    {
+        await EntrarAsync(ct);
+        lock (trava)
+        {
+            // A regra do CRM (SituacaoDaConversa.cs, semdor-crm #73): idempotente; Resolvido conclui; Não resolvido reabre.
+            var c = Achar(conversaId);
+            if (marcacao.Reason is not (null or "scheduled")) throw new RecusaDoCrm("Motivo inválido.", 400);
+            if (marcacao.Resolved ? c.ResolvedAt is not null && c.ResolvedReason == marcacao.Reason : c.ResolvedAt is null) return Foto(c);
+            Conferir(c, marcacao.Version);
+            var agora = DateTimeOffset.UtcNow;
+            if (marcacao.Resolved)
+            {
+                c.ResolvedAt = agora; c.ResolvedBy = Eu; c.ResolvedReason = marcacao.Reason;
+                if (!c.Closed)
+                {
+                    c.Resolutions.Add(new(marcacao.Reason == "scheduled" ? "scheduled" : "resolved", "Marcado como resolvido na conversa.", Eu, agora));
+                    c.Closed = true; c.ClosedAt = agora;
+                }
+                c.Audit.Add(new(agora, Nome(Eu), "Marcou como resolvido"));
+            }
+            else
+            {
+                c.ResolvedAt = null; c.ResolvedBy = null; c.ResolvedReason = null;
+                c.Closed = false; c.ClosedAt = null;
+                c.Audit.Add(new(agora, Nome(Eu), "Marcou como não resolvido"));
+            }
             Gravar(c, agora);
             return Foto(c);
         }
@@ -1745,7 +1795,8 @@ public sealed class CrmDeMentira : IClienteDoCrm
     private AppConversation Foto(Conversa c) => new(c.Id, c.Name, c.Contact, c.Channel, c.Sender, c.Queue, c.AgentId, c.Closed,
         c.Version, c.UpdatedAt, c.LastIncoming, c.PatientId, c.PatientName, c.Messages.ToArray(), c.Notes.ToArray(),
         c.Audit.OrderBy(a => a.At).ToArray(), c.Resolutions.ToArray(), c.ClosedAt, c.Pedido,
-        Labels: c.Labels.ToArray(), Typing: EscrevendoNaPrevia.GetValueOrDefault(c.Id, []), Scheduled: c.Agendadas.ToArray());
+        Labels: c.Labels.ToArray(), Typing: EscrevendoNaPrevia.GetValueOrDefault(c.Id, []), Scheduled: c.Agendadas.ToArray(),
+        InboxState: c.Situacao, ResolvedAt: c.ResolvedAt, ResolvedBy: c.ResolvedBy, ResolvedReason: c.ResolvedReason);
 
     private AppConversationSummary Linha(Conversa c, int usuarioId)
     {
@@ -1759,7 +1810,8 @@ public sealed class CrmDeMentira : IClienteDoCrm
             PreviewDirection: ultima?.Direction ?? "in", PreviewStatus: ultima?.Status ?? "",
             // A regra do CRM (Program.cs): a etiqueta só vale enquanto o paciente espera a clínica.
             Semdor: SemDor != ModoDoSemDor.Desligado && !c.Closed && ultima?.Direction == "in" ? Etiquetas.GetValueOrDefault(c.Id) : null,
-            PendingTransfer: c.Pedido, Labels: c.Labels.ToArray(), Pinned: fixadas.Contains(c.Id));
+            PendingTransfer: c.Pedido, Labels: c.Labels.ToArray(), Pinned: fixadas.Contains(c.Id),
+            InboxState: c.Situacao, ResolvedAt: c.ResolvedAt, ResolvedBy: c.ResolvedBy, ResolvedReason: c.ResolvedReason);
     }
 
     private sealed record Anexo(string Id, string ConversaId, string Nome, string Mime, byte[] Bytes);
@@ -1781,6 +1833,13 @@ public sealed class CrmDeMentira : IClienteDoCrm
         public DateTimeOffset LastIncoming { get; set; }
         public int? PatientId { get; set; }
         public string PatientName { get; set; } = "";
+        /// <summary>"Resolvido" (dez/2026), como o CRM guarda: a mensagem nova do paciente limpa (ver a recebida abaixo).</summary>
+        public DateTimeOffset? ResolvedAt { get; set; }
+        public string? ResolvedBy { get; set; }
+        public string? ResolvedReason { get; set; }
+        /// <summary>O InboxState do CRM (SituacaoDaConversa.Estado): resolved | window-closed | attend.</summary>
+        public string Situacao => ResolvedAt is not null ? "resolved"
+            : Channel == "whatsapp" && DateTimeOffset.UtcNow - LastIncoming >= ConversasNaTela.DuracaoDaJanela ? "window-closed" : "attend";
         public List<AppMessage> Messages { get; } = new();
         public List<AppNote> Notes { get; } = new();
         public List<AppAudit> Audit { get; } = new();
@@ -1835,6 +1894,7 @@ public sealed class CrmDeMentira : IClienteDoCrm
         {
             Messages.Add(new AppMessage($"wamid.previa.{Id[^4..]}.{++seq}", "in", texto, "TEXT", null, at, "received"));
             if (at > LastIncoming) LastIncoming = at;
+            if (ResolvedAt is { } r && at > r) { ResolvedAt = null; ResolvedBy = null; ResolvedReason = null; }
             return Tocar(at);
         }
 
@@ -1846,6 +1906,7 @@ public sealed class CrmDeMentira : IClienteDoCrm
             Messages.Add(new AppMessage(id, "in", legenda, tipo, null, at, "received", FileName: arquivo?.Nome, Sticker: figurinha));
             if (arquivo is not null) Midias[id] = arquivo;
             if (at > LastIncoming) LastIncoming = at;
+            if (ResolvedAt is { } r && at > r) { ResolvedAt = null; ResolvedBy = null; ResolvedReason = null; }
             return Tocar(at);
         }
 
@@ -1945,6 +2006,14 @@ public sealed class CrmDeMentira : IClienteDoCrm
             .Enviada(T(0, 10, 5), Eu, $"Bom dia, Maria! Sem problema. Tenho {RelogioDaPrevia.Quando(opcao1)} ou {RelogioDaPrevia.Quando(opcao2)} "
                 + "com a Dra. Helena. Qual prefere?", "seen")
             .Recebida(T(0, 10, 9), $"{char.ToUpper(RelogioDaPrevia.DiaDaSemana(opcao1)[0])}{RelogioDaPrevia.DiaDaSemana(opcao1)[1..]} às {RelogioDaPrevia.HoraFalada(opcao1)} fica ótimo");
+        // As FOTOS dos tiques (dez/2026): com CLINICA_PREVIA_CRM=tiques a Maria ganha uma resposta em cada estado do envio —
+        // os testes nunca ligam isto (a conversa deles fica como sempre foi).
+        if (string.Equals(Environment.GetEnvironmentVariable(VariavelDoModo)?.Trim(), "tiques", StringComparison.OrdinalIgnoreCase))
+            maria.Enviada(T(0, 10, 10), Eu, "Combinado, Maria!", "seen")
+                .Enviada(T(0, 10, 11), Eu, "Vou reservar o seu horário.", "delivered")
+                .Enviada(T(0, 10, 12), Eu, "Já está na agenda.", "accepted")
+                .Enviada(T(0, 10, 13), Eu, "Qualquer coisa é só chamar.", "uncertain")
+                .Enviada(T(0, 10, 14), Eu, "Até lá!", "failed");
         lista.Add(maria);
 
         // ----- Novo contato: sem ficha, duas mensagens sem resposta.
