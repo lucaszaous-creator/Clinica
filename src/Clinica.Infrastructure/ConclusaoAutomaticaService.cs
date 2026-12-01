@@ -20,12 +20,33 @@ public sealed class ConclusaoAutomaticaService(ClinicaDbContext db, IClinicaRepo
 
     public const string Operador = "sistema:conclusao-automatica";
 
+    /// <summary>
+    /// O BLOQUEIO SEM ESPERA dos laços automáticos (dez/2026, a recepção travou por 1 h). Com
+    /// <c>pg_advisory_xact_lock</c>, a estação que encontrava o horário bloqueado ESPERAVA; o cliente desistia (tempo-limite,
+    /// rede caindo) e o servidor, que não percebe o cliente sumir enquanto o processo espera um bloqueio, pegava o bloqueio
+    /// depois para ninguém — "idle in transaction" com ele na mão, e a fila seguinte presa atrás. O laço não tem pressa:
+    /// quem não pega o bloqueio pula a vez e volta no minuto seguinte. Fora do Postgres (testes), sempre pega.
+    /// </summary>
+    private async Task<bool> TentarBloquearAsync(int chave, int id, CancellationToken ct)
+        => !db.Database.IsNpgsql()
+           || await db.Database.SqlQuery<bool>($"SELECT pg_try_advisory_xact_lock({chave}, {id}) AS \"Value\"").SingleAsync(ct);
+
+    /// <summary>
+    /// A ficha com o convênio A DEFINIR (sem o horário marcado como particular): a conclusão recusaria
+    /// (<c>ConvenioNaoDefinidoException</c>), sempre. O laço nem tenta — a recepção define o convênio e a próxima volta
+    /// conclui — e a pendência diz o que fazer (<see cref="ConvenioADefinir"/>). Pela COLUNA: a propriedade
+    /// <c>Paciente.ConvenioADefinir</c> é derivada e o EF não a traduz.
+    /// </summary>
+    private static readonly string CodigoADefinir = ConvenioCadastro.CodigoADefinir.ToUpperInvariant();
+    public const string ConvenioADefinir = "Convênio A DEFINIR na ficha do paciente: defina o convênio (ou marque o horário como particular) para a sessão concluir e gerar as guias.";
+
     public async Task<int[]> CandidatosAsync(DateTime agora, int depois = 0, CancellationToken ct = default)
     {
         var regra = await politica.ObterAsync(ct);
         if (!regra.Automatica) return [];
         var limite = agora.AddHours(-regra.Horas);
         return await Abertos().AsNoTracking().Where(a => a.Id > depois && a.DataHora <= agora
+            && (a.Particular || (a.Paciente!.ConvenioCodigo ?? "").ToUpper() != CodigoADefinir)
             && db.Evolucoes.Any(e => e.AgendamentoId == a.Id && e.CanceladaEm == null
                 && (e.AtualizadoEm ?? e.CriadoEm) >= regra.AtivadaEm && (e.AtualizadoEm ?? e.CriadoEm) <= limite)
             // Texto escrito e não salvo ainda vale: a sessão com rascunho aberto espera o prazo
@@ -37,6 +58,8 @@ public sealed class ConclusaoAutomaticaService(ClinicaDbContext db, IClinicaRepo
     private async Task<string?> ImpedimentoAsync(Agendamento a, PoliticaConclusao regra, DateTime agora, CancellationToken ct,
         bool gravadaAgoraPorPrazo = false)
     {
+        if (!a.Particular && await db.Pacientes.AnyAsync(p => p.Id == a.PacienteId && (p.ConvenioCodigo ?? "").ToUpper() == CodigoADefinir, ct))
+            return ConvenioADefinir;
         if (await db.RascunhosEvolucao.AnyAsync(r => r.AgendamentoId == a.Id && r.EncerradoEm == null, ct))
             return "Há texto escrito e não salvo: ele é salvo e a sessão encerrada no prazo, contado da última alteração.";
         var evolucoes = await db.Evolucoes.AsNoTracking().Where(e => e.AgendamentoId == a.Id && e.CanceladaEm == null).ToListAsync(ct);
@@ -67,8 +90,7 @@ public sealed class ConclusaoAutomaticaService(ClinicaDbContext db, IClinicaRepo
     private async Task<bool> ConcluirNaTransacaoAsync(int id, DateTime agora, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-        if (db.Database.IsNpgsql())
-            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(20260916, {id})", ct);
+        if (!await TentarBloquearAsync(20260916, id, ct)) return false; // outra estação está nele: pula a vez
         // Releitura dentro da transação: outra estação ou o médico pode ter acabado de concluir.
         db.ChangeTracker.Clear();
         var regra = await politica.ObterAsync(ct);
@@ -130,7 +152,9 @@ public sealed class ConclusaoAutomaticaService(ClinicaDbContext db, IClinicaRepo
         {
             // Teto de segurança (120 dias): data "a partir de" antiga não reabre a agenda de meses atrás.
             var retroativoDesde = agora.Date.AddDays(-ConclusaoPorProfissional.DiasMaximoRetroativo);
-            abertos = abertos.Where(a => a.ChegadaEm != null && a.DataHora >= retroativoDesde);
+            abertos = abertos.Where(a => a.ChegadaEm != null && a.DataHora >= retroativoDesde
+                // Convênio A DEFINIR: concluir recusaria sempre — fica fora até a recepção definir (ver ConvenioADefinir).
+                && (a.Particular || (a.Paciente!.ConvenioCodigo ?? "").ToUpper() != CodigoADefinir));
         }
         else
         {
@@ -156,8 +180,7 @@ public sealed class ConclusaoAutomaticaService(ClinicaDbContext db, IClinicaRepo
     private async Task<bool> ConcluirPorProfissionalNaTransacaoAsync(int id, DateTime agora, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-        if (db.Database.IsNpgsql())
-            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(20260916, {id})", ct);
+        if (!await TentarBloquearAsync(20260916, id, ct)) return false; // outra estação está nele: pula a vez
         db.ChangeTracker.Clear();
         var a = await db.Agendamentos.Include(x => x.Profissional).SingleOrDefaultAsync(x => x.Id == id, ct);
         if (a is not { Status: StatusAgendamento.Agendado, ChegadaEm: not null, Profissional: { } profissional }
@@ -221,8 +244,7 @@ public sealed class ConclusaoAutomaticaService(ClinicaDbContext db, IClinicaRepo
     private async Task<bool> SalvarRascunhoNaTransacaoAsync(int rascunhoId, DateTime agora, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-        if (db.Database.IsNpgsql())
-            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(20261022, {rascunhoId})", ct);
+        if (!await TentarBloquearAsync(20261022, rascunhoId, ct)) return false; // outra estação está nele: pula a vez
         db.ChangeTracker.Clear();
         var regra = await politica.ObterAsync(ct);
         if (!regra.Automatica) return false;
@@ -314,6 +336,9 @@ public sealed class ConclusaoAutomaticaService(ClinicaDbContext db, IClinicaRepo
     {
         var ultimoAviso = DateTime.MinValue;
         var quantidadeAnterior = 0;
+        // Quem falhou com exceção (impedimento que o laço não previu) só volta depois de um intervalo longo NESTA estação:
+        // antes, a mesma sessão falhava a cada minuto em todas as máquinas (dez/2026: 300+ vezes por dia, cada uma).
+        var falhas = new EsperaDepoisDaFalha();
         while (!ct.IsCancellationRequested)
         {
             try
@@ -333,13 +358,14 @@ public sealed class ConclusaoAutomaticaService(ClinicaDbContext db, IClinicaRepo
                         if (rascunhos.Length == 0) break;
                         foreach (var id in rascunhos)
                         {
+                            if (falhas.Esperando("rascunho", id, Agora)) continue;
                             try
                             {
                                 using var scope = scopes.CreateScope();
                                 await scope.ServiceProvider.GetRequiredService<ConclusaoAutomaticaService>().SalvarRascunhoVencidoAsync(id, Agora, ct);
                             }
                             catch (Exception ex) when (!ct.IsCancellationRequested)
-                            { Clinica.Application.Diagnostico.Registrar($"Rascunho {id} vencido não pôde ser salvo; será reavaliado", ex); }
+                            { falhas.Falhou("rascunho", id, Agora); Clinica.Application.Diagnostico.Registrar($"Rascunho {id} vencido não pôde ser salvo; será reavaliado em {EsperaDepoisDaFalha.Intervalo.TotalMinutes:0} min", ex); }
                         }
                         rascunhoDepois = rascunhos[^1];
                     }
@@ -358,13 +384,14 @@ public sealed class ConclusaoAutomaticaService(ClinicaDbContext db, IClinicaRepo
                     if (ids.Length == 0) break;
                     foreach (var id in ids)
                     {
+                        if (falhas.Esperando("sessao", id, Agora)) continue;
                         try
                         {
                             using var scope = scopes.CreateScope();
                             await scope.ServiceProvider.GetRequiredService<ConclusaoAutomaticaService>().ConcluirSeVencidoAsync(id, Agora, ct);
                         }
                         catch (Exception ex) when (!ct.IsCancellationRequested)
-                        { Clinica.Application.Diagnostico.Registrar($"Conclusão automática pendente na sessão {id}; será reavaliada", ex); }
+                        { falhas.Falhou("sessao", id, Agora); Clinica.Application.Diagnostico.Registrar($"Conclusão automática pendente na sessão {id}; será reavaliada em {EsperaDepoisDaFalha.Intervalo.TotalMinutes:0} min", ex); }
                     }
                     depois = ids[^1];
                 }
@@ -384,13 +411,14 @@ public sealed class ConclusaoAutomaticaService(ClinicaDbContext db, IClinicaRepo
                         foreach (var id in ids.Take(ConclusaoPorProfissional.MaximoPorVolta - feitas))
                         {
                             feitas++;
+                            if (falhas.Esperando("profissional", id, Agora)) continue;
                             try
                             {
                                 using var scope = scopes.CreateScope();
                                 await scope.ServiceProvider.GetRequiredService<ConclusaoAutomaticaService>().ConcluirPorProfissionalAsync(id, Agora, ct);
                             }
                             catch (Exception ex) when (!ct.IsCancellationRequested)
-                            { Clinica.Application.Diagnostico.Registrar($"Conclusão automática do profissional pendente no horário {id}; será reavaliada", ex); }
+                            { falhas.Falhou("profissional", id, Agora); Clinica.Application.Diagnostico.Registrar($"Conclusão automática do profissional pendente no horário {id}; será reavaliada em {EsperaDepoisDaFalha.Intervalo.TotalMinutes:0} min", ex); }
                         }
                         profDepois = ids[^1];
                     }
@@ -414,5 +442,26 @@ public sealed class ConclusaoAutomaticaService(ClinicaDbContext db, IClinicaRepo
             try { await Task.Delay(TimeSpan.FromMinutes(1), ct); }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
         }
+    }
+}
+
+/// <summary>
+/// A espera depois de uma falha do laço automático, por estação (dez/2026): a mesma sessão não é retentada a cada minuto.
+/// Volta depois de <see cref="Intervalo"/> — e mais cedo nunca, porque o impedimento que o laço não previu não se resolve
+/// sozinho em um minuto. Pública para o teste.
+/// </summary>
+public sealed class EsperaDepoisDaFalha
+{
+    public static readonly TimeSpan Intervalo = TimeSpan.FromHours(1);
+    private readonly Dictionary<(string, int), DateTime> _falhouEm = [];
+
+    public void Falhou(string etapa, int id, DateTime agora) => _falhouEm[(etapa, id)] = agora;
+
+    public bool Esperando(string etapa, int id, DateTime agora)
+    {
+        if (!_falhouEm.TryGetValue((etapa, id), out var quando)) return false;
+        if (agora - quando < Intervalo) return true;
+        _falhouEm.Remove((etapa, id));
+        return false;
     }
 }
