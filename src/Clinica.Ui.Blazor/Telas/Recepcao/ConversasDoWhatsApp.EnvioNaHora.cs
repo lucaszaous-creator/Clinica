@@ -87,8 +87,10 @@ public partial class ConversasDoWhatsApp
         var i = p.FindIndex(x => x.Id == m.Id);
         if (i < 0) return;
         p[i] = m;
-        if (_aberta is { Conversa: { } c } a && c.Id == conversaId)
-            _aberta = WhatsAppDaRecepcaoService.Compor(a.Dados with { Conversa = EnvioNaHora.Juntar(c with { Messages = c.Messages.Where(x => x.Id != m.Id).ToArray() }, p) },
+        if (_aberta is not { Conversa: { } c } a || c.Id != conversaId) return;
+        // O aviso "Sem ligação" entra no topo e empurra a conversa: rola ao fim para o "! Não enviada · Reenviar" ficar à vista.
+        _rolarAoFim = true;
+        _aberta = WhatsAppDaRecepcaoService.Compor(a.Dados with { Conversa = EnvioNaHora.Juntar(c with { Messages = c.Messages.Where(x => x.Id != m.Id).ToArray() }, p) },
                 WhatsAppDaRecepcaoService.Agora);
     }
 }
