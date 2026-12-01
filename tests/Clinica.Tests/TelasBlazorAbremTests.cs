@@ -177,6 +177,11 @@ public sealed class TelasBlazorAbremTests : IClassFixture<BancoDasTelas>, IDispo
     /// <summary>Abre a tela e refaz os cliques; nulo quando o caminho já não existe (os dados mudaram).</summary>
     private static IRenderedComponent<Raiz>? Percorrer(TestContext ctx, string nome, List<(int Indice, string Rotulo)> caminho)
     {
+        // A tela do caminho anterior SAI antes da próxima entrar (dez/2026): cada clique parte de uma tela nova, e as
+        // antigas ficavam montadas com os relógios delas. Desde a reserva sem ficha (#416) um botão da AgendaDoDia abre
+        // as Conversas do WhatsApp, cuja batida de 7 s redesenhava as centenas de telas esquecidas no mesmo renderizador
+        // até o lote 4 do CI travar sem fim (dois PRs parados, pilha em ConversasDoWhatsApp.BaterAsync).
+        ctx.DisposeComponents();
         var tela = Abrir(ctx, nome);
         foreach (var (indice, rotulo) in caminho)
         {

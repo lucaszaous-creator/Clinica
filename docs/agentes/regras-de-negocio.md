@@ -6,7 +6,7 @@ mora o código. Mexer numa área? Leia antes o tópico dela — vários registra
 teste pega. Lição nova de uma área entra aqui, no tópico dela; regra que vale para TODA mudança
 continua no `CLAUDE.md`.
 
-## Índice (196 tópicos, na ordem do arquivo)
+## Índice (197 tópicos, na ordem do arquivo)
 
 Procure a palavra da área (`grep -n "palavra" docs/agentes/regras-de-negocio.md`) e leia o tópico inteiro antes de mexer nela.
 
@@ -206,6 +206,7 @@ Procure a palavra da área (`grep -n "palavra" docs/agentes/regras-de-negocio.md
 - CONSULTA VENCIDA / A RENOVAR NA AGENDA — o selo e quando ele se cala
 - COBERTURA DO CONVÊNIO — o que a clínica aceita MARCAR por um plano
 - INFERTILIDADE: A GUIA INTERNA DO HORÁRIO — classificação, nunca regra de guia
+- O MÉDICO QUE TAMBÉM É GERENTE FINALIZA COMO MÉDICO
 
 ---
 
@@ -5085,3 +5086,14 @@ Os TIPOS de atendimento da direção (Infertilidade, Ginecologia, Suplementaçã
 especialidades de consulta; os dois novos vêm de `EspecialidadeCatalogoService.DaCasa` (catálogo,
 nunca o enum — `FaturamentoCongeladoTests` os lista de propósito). É a consulta de Infertilidade
 que faz a tela pedir a guia interna (`InfertilidadeNaTela.EhInfertilidade`); não há chave separada.
+
+- **O MÉDICO QUE TAMBÉM É GERENTE FINALIZA COMO MÉDICO** (dez/2026, caso real): o perfil Gerente
+sozinho decidia o finalizar da tela do paciente — rótulo "Concluir sessão", a pergunta de gerente e,
+pior, NÃO gravar a folha. O médico que é também o gerente escrevia a evolução, finalizava, e ela só
+entrava horas depois pela conclusão automática por prazo, em nome do sistema. A decisão mora em
+`FinalizacaoDaSessao.Modo` (perfil, profissional do usuário, profissional do horário, texto não salvo,
+"Escrever no prontuário"): no PRÓPRIO horário o Gerente é o médico (grava, encerra e conclui num clique);
+no de outro, o texto não salvo é gravado em nome de quem escreveu, ou a conclusão é recusada sem a
+permissão — nunca encerra deixando o texto para trás. Lição: o PERFIL responde "quem pode", não "o que
+este clique faz"; reusá-lo para a segunda pergunta é o booleano reusado do `CLAUDE.md` §5. Teste:
+`FinalizarDoMedicoGerenteTests` (a tela de verdade, clicada; reprovava na versão anterior).

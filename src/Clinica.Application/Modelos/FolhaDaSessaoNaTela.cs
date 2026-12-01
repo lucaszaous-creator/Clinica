@@ -435,9 +435,53 @@ public static class FinalizacaoDaSessao
               + " Tente finalizar novamente neste mesmo atendimento; não crie outro lançamento."
             : erro;
 
+    /// <summary>
+    /// QUEM finaliza decide COMO (dez/2026, caso real: o Dr. Gustavo é o médico E o Gerente). O perfil Gerente no PRÓPRIO
+    /// horário é o médico: grava a folha, encerra e conclui no mesmo clique, sem a pergunta de gerente. Antes, o perfil
+    /// sozinho decidia — o "Concluir sessão" encerrava sem gravar, e a evolução que ele acabara de escrever ficava para a
+    /// conclusão automática por prazo, horas depois, em nome do sistema. No horário de OUTRO profissional o Gerente
+    /// conclui o registrado; texto escrito NESTA tela e não salvo é gravado antes (é dele, que escreveu) — ou, sem
+    /// "Escrever no prontuário", a conclusão é recusada com aviso. Encerrar deixando o texto para trás, nunca.
+    /// </summary>
+    public static ModoDeFinalizar Modo(PerfilAcesso perfil, int? profissionalDoUsuario, int? profissionalDoHorario,
+        bool textoNaoSalvo, bool podeEditarProntuario)
+    {
+        if (perfil != PerfilAcesso.Gerente || profissionalDoUsuario is { } eu && eu == profissionalDoHorario)
+            return ModoDeFinalizar.ComoMedico;
+        if (!textoNaoSalvo) return ModoDeFinalizar.GerenteConclui;
+        return podeEditarProntuario ? ModoDeFinalizar.GerenteSalvaEConclui : ModoDeFinalizar.GerenteNaoPodeSalvar;
+    }
+
+    /// <summary>O Gerente que finaliza age como o médico? (o rótulo, a orientação e a pergunta seguem isto).</summary>
+    public static bool ComoGerente(PerfilAcesso perfil, int? profissionalDoUsuario, int? profissionalDoHorario)
+        => Modo(perfil, profissionalDoUsuario, profissionalDoHorario, false, false) != ModoDeFinalizar.ComoMedico;
+
+    public const string PerguntaGerenteSalvaTitulo = "Salvar o texto e concluir a sessão?";
+
+    public const string PerguntaGerenteSalva =
+        "Há texto nesta evolução que ainda não foi salvo. Ele será gravado em seu nome e, em seguida, a sessão é "
+        + "concluída com as guias aplicáveis. A enfermagem poderá registrar depois na mesma sessão.";
+
+    public const string GerenteNaoPodeSalvar =
+        "Há texto na evolução que não foi salvo, e o seu acesso não inclui “Escrever no prontuário”. A sessão NÃO foi "
+        + "concluída: peça ao profissional do horário para salvar e finalizar, ou apague o texto antes de concluir.";
+
     /// <summary>A orientação do Gerente quando o atendimento ainda não foi encerrado.</summary>
     public const string OrientacaoGerente =
         "Use Concluir sessão para encerrar o atendimento já registrado e gerar as guias. Se editou a evolução, salve antes.";
+}
+
+/// <summary>Como o finalizar trata a folha (<see cref="FinalizacaoDaSessao.Modo"/>).</summary>
+public enum ModoDeFinalizar
+{
+    /// <summary>O médico do horário (com perfil Gerente ou não): grava a folha, encerra e conclui.</summary>
+    ComoMedico,
+    /// <summary>Gerente no horário de outro, sem texto pendente: conclui o que está registrado.</summary>
+    GerenteConclui,
+    /// <summary>Gerente no horário de outro, com texto não salvo: grava em nome dele e conclui.</summary>
+    GerenteSalvaEConclui,
+    /// <summary>Gerente sem "Escrever no prontuário" e com texto não salvo: recusa, para o texto não ficar para trás.</summary>
+    GerenteNaoPodeSalvar
 }
 
 /// <summary>
