@@ -1245,10 +1245,19 @@ public sealed class CrmDeMentira : IClienteDoCrm
     public TaskCompletionSource? SegurarResposta { get; set; }
     public bool FalharProximaResposta { get; set; }
 
+    /// <summary>
+    /// Só na prévia aberta à mão (fotos do relógio): CLINICA_PREVIA_ENVIO_MS segura cada resposta como a espera da Meta
+    /// (1,1 a 1,7 s em produção) e CLINICA_PREVIA_ENVIO_FALHA=1 faz o PRIMEIRO envio falhar (o Reenviar passa).
+    /// </summary>
+    private static readonly int AtrasoDoEnvio = int.TryParse(Environment.GetEnvironmentVariable("CLINICA_PREVIA_ENVIO_MS"), out var ms) ? ms : 0;
+    private int _falhasDaPrevia = Environment.GetEnvironmentVariable("CLINICA_PREVIA_ENVIO_FALHA") == "1" ? 1 : 0;
+
     public async Task<AppConversation> ResponderAsync(int usuarioId, string conversaId, AppReply resposta, CancellationToken ct = default)
     {
         await EntrarAsync(ct);
         if (SegurarResposta is { } segura) await segura.Task.WaitAsync(ct);
+        if (AtrasoDoEnvio > 0) await Task.Delay(AtrasoDoEnvio, ct);
+        if (Interlocked.Exchange(ref _falhasDaPrevia, 0) == 1) throw new CrmIndisponivel("O CRM não respondeu (prévia).");
         if (FalharProximaResposta) { FalharProximaResposta = false; throw new CrmIndisponivel("O CRM não respondeu (teste)."); }
         lock (trava)
         {
