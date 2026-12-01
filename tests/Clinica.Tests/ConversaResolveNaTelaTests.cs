@@ -219,6 +219,22 @@ public sealed class ConversaResolveNaTelaTests : IClassFixture<BancoDasTelas>, I
         Crm.AbrirConversaAsync(0, CrmDeMentira.Ids.NovoContato).GetAwaiter().GetResult().Messages.Length.Should().Be(enviadasAntes, "o rascunho espera o Enviar");
     }
 
+    [Fact]
+    public void As_sugestoes_do_SemDor_so_sao_pedidas_no_clique_e_nao_ao_abrir_a_conversa()
+    {
+        // Decisão do dono (dez/2026): cada pedido chamava a IA (~3 s) a cada conversa aberta.
+        var tela = AbrirTela();
+        Filtro(tela, "Tudo");
+        Abrir(tela, "Lúcia");
+        tela.WaitForAssertion(() => tela.FindAll(".wa-sugestao").Should().Contain(b => b.TextContent.Contains("Sugestões do @SemDor")), Prazo);
+        Crm.PedidosDeOpcoes.Should().Be(0, "abrir a conversa não chama a IA");
+
+        tela.Clicar(() => tela.FindAll(".wa-sugestao").First(b => b.TextContent.Contains("Sugestões do @SemDor")));
+
+        tela.WaitForAssertion(() => tela.FindAll(".wa-sugestao").Should().Contain(b => b.TextContent.Contains("Um momento, por favor")), Prazo);
+        Crm.PedidosDeOpcoes.Should().Be(1);
+    }
+
     private sealed class HostMudo : IHostDaTela
     {
         public Task<string?> ExportarCsvAsync(IReadOnlyList<string> c, IReadOnlyList<IReadOnlyList<string>> l, string n) => Task.FromResult<string?>(null);

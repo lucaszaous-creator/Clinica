@@ -385,6 +385,10 @@ else
                                 <div class="wa-rascunho-citacao"><Icone Nome="mensagem" /><span><b>Respondendo a @citada.Autor</b><span class="trecho">@citada.Trecho</span></span>
                                     <button type="button" class="fechar" aria-label="Tirar a citação" @onclick="() => r.Citada = null">×</button></div>
                             }
+                            @if (!r.Nota && PodePedirSugestoes(c))
+                            {
+                                <div class="wa-sugestoes"><button type="button" class="wa-sugestao" disabled="@_pedindoSugestoes" @onclick="() => PedirSugestoesAsync(c)">✨ @(_pedindoSugestoes ? "Pensando…" : "Sugestões do @SemDor")</button></div>
+                            }
                             @if (!r.Nota && SugestoesDa(c) is { Length: > 0 } sugestoes)
                             {
                                 @* As pílulas do @SemDor (F3, v4): um clique põe o texto no CAMPO; a pessoa revisa antes de enviar. *@
@@ -1289,8 +1293,8 @@ else
         if (g == _geracaoConversa && trocou && !silencioso) await LigarFichaSozinhaAsync();
         // "Para resolver" (R6): lido DEPOIS de a conversa estar na tela, uma vez por troca de paciente (ConversasDoWhatsApp.ParaResolver.cs).
         if (g == _geracaoConversa) await ParaResolverDaConversaAsync();
-        // As pílulas do @SemDor (F3): pedidas uma vez por mensagem do paciente, depois de a conversa estar na tela.
-        if (g == _geracaoConversa && _aberta is { } paraSugerir) await PedirSugestoesAsync(paraSugerir);
+        // As pílulas do @SemDor (F3) NÃO são pedidas sozinhas (dez/2026, decisão do dono): cada pedido chamava a IA (~3 s)
+        // a cada conversa aberta. Elas vêm no clique de "Sugestões do @SemDor" (PodePedirSugestoes, no trecho do campo).
     }
 
     private bool ConversaDoCasoMudou(LinhaAcompanhamento caso) => _aberta?.Caso?.Id != caso.Id;
