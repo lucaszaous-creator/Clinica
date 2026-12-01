@@ -246,9 +246,14 @@ public sealed class AcabamentoDoWhatsAppNaTelaTests : IClassFixture<BancoDasTela
 
         tela.WaitForAssertion(() => tela.Find(".wa-sem-ligacao").TextContent.Should().Contain("Sem ligação com o WhatsApp desde")
             .And.Contain("O que você enviar agora pode não sair"), Prazo);
-        tela.Find(".wa-recado").TextContent.Should().Contain("Sem ligação com o WhatsApp da clínica agora. Nada foi alterado").And.NotContain("CRM");
         tela.Find(".wa-lista-rodape").TextContent.Should().Contain("Sem ligação desde");
-        Campo(tela).Should().Be("Pode ser terça às 14h", "o que ela escreveu não se perde");
+        tela.Find(".wa-sem-ligacao").TextContent.Should().NotContain("CRM");
+        // O ENVIO NA HORA (dez/2026): o que ela escreveu não se perde — fica no balão "! Não enviada · Reenviar" (mesmo Id).
+        tela.WaitForAssertion(() =>
+        {
+            var falhou = tela.FindAll(".wa-falhou").Single(m => m.TextContent.Contains("Pode ser terça às 14h"));
+            falhou.QuerySelector(".wa-falhou-acao")!.TextContent.Should().Contain("Não enviada").And.Contain("Reenviar");
+        }, Prazo);
     }
 
     private sealed class HostMudo : IHostDaTela
