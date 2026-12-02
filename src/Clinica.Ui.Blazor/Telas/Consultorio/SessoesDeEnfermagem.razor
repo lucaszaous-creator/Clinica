@@ -6,6 +6,8 @@
   recusa quem não é da enfermagem. "Abrir" leva à passagem de enfermagem da sessão ORIGINAL,
   mesmo depois da conclusão médica, pela ponte do posto (IPostoDoConsultorio) — a tela do
   paciente continua WPF.
+  Dez/2026: a linha diz "Presença não confirmada pela recepção" (horário vencido sem chegada — fica na fila) e os avisos
+  de possível remarcação ou duplicado (AvisosDaSessaoEnfermagem); o que sai da fila é decisão do serviço.
 *@
 @namespace Clinica.Ui.Blazor.Telas
 @using Clinica.Application.Tablet
@@ -76,7 +78,17 @@
                                 <td><span class="principal">@s.Paciente</span></td>
                                 <td>@s.Medico</td>
                                 <td>@s.ModalidadeTexto</td>
-                                <td><Selo Tom="@SessoesEnfermagemNaTela.Tom(s)">@s.Situacao</Selo></td>
+                                <td>
+                                    <Selo Tom="@SessoesEnfermagemNaTela.Tom(s)">@s.Situacao</Selo>
+                                    @if (s.Etiqueta is { } etiqueta)
+                                    {
+                                        <div><Selo Tom="neutro" Dica="A recepção confirma a presença, marca a falta ou remarca na conciliação da agenda.">@etiqueta</Selo></div>
+                                    }
+                                    @foreach (var aviso in s.Avisos ?? [])
+                                    {
+                                        <div class="secundario">@aviso</div>
+                                    }
+                                </td>
                                 <td><span class="secundario">@s.Atendimento</span></td>
                                 <td class="direita">
                                     <button type="button" class="botao mini primario" disabled="@(!PodeAbrir || _ocupado)" @onclick="() => AbrirAsync(s)"
