@@ -6,7 +6,7 @@ mora o código. Mexer numa área? Leia antes o tópico dela — vários registra
 teste pega. Lição nova de uma área entra aqui, no tópico dela; regra que vale para TODA mudança
 continua no `CLAUDE.md`.
 
-## Índice (197 tópicos, na ordem do arquivo)
+## Índice (198 tópicos, na ordem do arquivo)
 
 Procure a palavra da área (`grep -n "palavra" docs/agentes/regras-de-negocio.md`) e leia o tópico inteiro antes de mexer nela.
 
@@ -207,6 +207,7 @@ Procure a palavra da área (`grep -n "palavra" docs/agentes/regras-de-negocio.md
 - COBERTURA DO CONVÊNIO — o que a clínica aceita MARCAR por um plano
 - INFERTILIDADE: A GUIA INTERNA DO HORÁRIO — classificação, nunca regra de guia
 - O MÉDICO QUE TAMBÉM É GERENTE FINALIZA COMO MÉDICO
+- A FILA DA ENFERMAGEM SÓ PERDE LINHA POR AÇÃO DA RECEPÇÃO
 
 ---
 
@@ -5097,3 +5098,16 @@ no de outro, o texto não salvo é gravado em nome de quem escreveu, ou a conclu
 permissão — nunca encerra deixando o texto para trás. Lição: o PERFIL responde "quem pode", não "o que
 este clique faz"; reusá-lo para a segunda pergunta é o booleano reusado do `CLAUDE.md` §5. Teste:
 `FinalizarDoMedicoGerenteTests` (a tela de verdade, clicada; reprovava na versão anterior).
+
+- **A FILA DA ENFERMAGEM SÓ PERDE LINHA POR AÇÃO DA RECEPÇÃO** (dez/2026, decisão do dono): a enfermeira
+  evolui DIAS depois, e o paciente pode ter vindo sem a recepção registrar a chegada — por isso **nada sai
+  da fila por tempo**. Sai só por: Cancelado e Faltou (o filtro de situação, lido na hora — vale quando a
+  recepção marca dias depois); Remarcar (o MESMO horário muda de data: some da antiga e só volta no dia
+  novo); e a remarcação feita criando um horário NOVO (`SessoesEnfermagemService.Remarcados`: o antigo
+  "Agendado" sem chegada, sem atendimento e sem registro da enfermagem, com outro BSV do mesmo paciente
+  CRIADO depois da hora do antigo e até 7 dias depois dela, em data igual ou posterior). "Criado depois da
+  HORA do antigo" separa a remarcação da SÉRIE: o próximo BSV da série é marcado antes, e tirá-lo
+  esconderia a sessão de quem veio sem chegada registrada. O vencido sem chegada FICA, com a etiqueta
+  "Presença não confirmada pela recepção", e a recepção o vê na conciliação da agenda (a partir do 2º dia,
+  a carência dela). A linha pendente leva os avisos de outro BSV no mesmo dia e de evolução a até 4 dias
+  (`AvisosDaSessaoEnfermagem`, regra pura) — só avisa. Testes: `FilaEnfermagemConfiavelTests`.

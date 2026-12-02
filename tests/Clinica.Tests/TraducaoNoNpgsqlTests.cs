@@ -48,6 +48,16 @@ public class TraducaoNoNpgsqlTests
     }
 
     [Fact]
+    public void Fila_da_enfermagem_traduz_a_remarcacao_por_horario_novo()
+    {
+        using var db = Postgres();
+        SessoesEnfermagemService.Remarcados(db, db.Agendamentos, true).ToQueryString()
+            .Should().Contain("CriadoEm").And.Contain("ChegadaEm").And.Contain("EvolucoesEnfermagem");
+        SessoesEnfermagemService.Remarcados(db, db.Agendamentos, false).ToQueryString()
+            .Should().Contain("NOT");
+    }
+
+    [Fact]
     public void Reservas_sem_ficha_traduzem_a_situacao_e_a_navegacao()
     {
         using var db = Postgres();
