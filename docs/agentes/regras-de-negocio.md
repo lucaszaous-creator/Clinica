@@ -5110,4 +5110,7 @@ este clique faz"; reusá-lo para a segunda pergunta é o booleano reusado do `CL
   esconderia a sessão de quem veio sem chegada registrada. O vencido sem chegada FICA, com a etiqueta
   "Presença não confirmada pela recepção", e a recepção o vê na conciliação da agenda (a partir do 2º dia,
   a carência dela). A linha pendente leva os avisos de outro BSV no mesmo dia e de evolução a até 4 dias
-  (`AvisosDaSessaoEnfermagem`, regra pura) — só avisa. Testes: `FilaEnfermagemConfiavelTests`.
+  (`AvisosDaSessaoEnfermagem`, regra pura) — só avisa. As PENDÊNCIAS começam em 10/10/2026
+  (`SessoesEnfermagemNaTela.PendenciasDesde`, decisão do dono): o anterior não é apagado nem ganha
+  evolução, só fica em "Todas no período". Os testes com o relógio de set/2026 passam o corte pelo
+  construtor do serviço. Testes: `FilaEnfermagemConfiavelTests`.

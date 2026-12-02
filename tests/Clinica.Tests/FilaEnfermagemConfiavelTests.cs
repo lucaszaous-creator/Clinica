@@ -15,6 +15,33 @@ namespace Clinica.Tests;
 /// </summary>
 public sealed partial class AtendimentoTabletTests
 {
+    /// <summary>O relógio destes testes está em set/2026, antes do corte das pendências: a fila de teste não corta.</summary>
+    private static readonly DateOnly SemCorte = DateOnly.MinValue;
+
+    [Fact]
+    public async Task Pendencias_comecam_no_corte_e_o_anterior_fica_em_Todas()
+    {
+        await PrepararBSV(); await Enfermeira();
+        var corte = SessoesEnfermagemNaTela.PendenciasDesde;
+        Assert.Equal(new DateOnly(2026, 10, 10), corte);
+        var hoje = new DateOnly(2026, 12, 1);
+        var antes = await Bsv(corte.AddDays(-1).ToDateTime(new(17, 0)), StatusAgendamento.Realizado);
+        var noCorte = await Bsv(corte.ToDateTime(new(7, 0)), StatusAgendamento.Realizado);
+        horario.DataHora = hoje.AddDays(1).ToDateTime(new(9, 0)); await db.SaveChangesAsync();
+        var fila = new SessoesEnfermagemService(db); // o corte de verdade
+
+        foreach (var situacao in new[] { "Pendentes", "DiaEPendentes" })
+        {
+            var ids = (await fila.ListarAsync(usuario.Id, new(Situacao: situacao), hoje)).Itens.Select(i => i.Id).ToList();
+            Assert.Contains(noCorte.Id, ids);
+            Assert.DoesNotContain(antes.Id, ids);
+        }
+        // Nada some do sistema: o anterior ao corte continua em "Todas", sem evolução criada.
+        var todas = (await fila.ListarAsync(usuario.Id, new(Situacao: "Todas", Fim: hoje), hoje)).Itens;
+        Assert.False(Assert.Single(todas, i => i.Id == antes.Id).Registrada);
+        Assert.Empty(db.EvolucoesEnfermagem.Where(e => e.AgendamentoId == antes.Id));
+    }
+
     private async Task<Agendamento> Bsv(DateTime quando, StatusAgendamento status = StatusAgendamento.Agendado,
         DateTime? criadoEm = null, DateTime? chegada = null, int? pacienteId = null)
     {
@@ -27,7 +54,7 @@ public sealed partial class AtendimentoTabletTests
     }
 
     private Task<SessoesEnfermagemPagina> Fila(string situacao, DateOnly? hoje = null)
-        => new SessoesEnfermagemService(db).ListarAsync(usuario.Id, new(Situacao: situacao), hoje ?? svc.Hoje);
+        => new SessoesEnfermagemService(db, SemCorte).ListarAsync(usuario.Id, new(Situacao: situacao), hoje ?? svc.Hoje);
 
     private async Task<IReadOnlyList<int>> Pendentes(DateOnly? hoje = null)
         => (await Fila("Pendentes", hoje)).Itens.Select(i => i.Id).ToList();

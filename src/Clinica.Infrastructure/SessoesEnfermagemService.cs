@@ -10,10 +10,14 @@ namespace Clinica.Infrastructure;
 /// nada sai da fila por tempo (dez/2026, decisão do dono). Sai só por ação da recepção: Cancelado e Faltou (o filtro de
 /// situação), Remarcar (o horário muda de data e só reaparece no dia novo) e a remarcação feita criando um horário NOVO
 /// em vez de usar Remarcar (<see cref="RemarcadoPorHorarioNovo"/>). Tudo é lido na hora: quando a recepção resolve, a fila
-/// muda na próxima leitura, sem gravar nada aqui.
+/// muda na próxima leitura, sem gravar nada aqui. As pendências começam em
+/// <see cref="SessoesEnfermagemNaTela.PendenciasDesde"/> (o anterior fica em "Todas").
 /// </summary>
-public sealed class SessoesEnfermagemService(ClinicaDbContext db) : ISessoesEnfermagem
+public sealed class SessoesEnfermagemService(ClinicaDbContext db, DateOnly? pendenciasDesde = null) : ISessoesEnfermagem
 {
+    /// <summary>O corte em vigor: o de <see cref="SessoesEnfermagemNaTela.PendenciasDesde"/>; os testes com o relógio de set/2026 passam outro.</summary>
+    private readonly DateOnly corteDasPendencias = pendenciasDesde ?? SessoesEnfermagemNaTela.PendenciasDesde;
+
     public async Task<SessoesEnfermagemPagina> ListarAsync(int usuarioId, FiltroSessoesEnfermagem filtro,
         DateOnly hoje, CancellationToken ct = default)
     {
@@ -27,6 +31,7 @@ public sealed class SessoesEnfermagemService(ClinicaDbContext db) : ISessoesEnfe
             throw ErroFormularioTablet.Criar("Confira os filtros da agenda da enfermagem.");
         var inicioHoje = hoje.ToDateTime(TimeOnly.MinValue);
         var amanha = inicioHoje.AddDays(1);
+        var corte = corteDasPendencias.ToDateTime(TimeOnly.MinValue);
         var consulta = Remarcados(db, db.Agendamentos.AsNoTracking()
             .Where(a => (a.ModalidadePrevista == ModalidadeAtendimento.BsvApenas || a.ModalidadePrevista == ModalidadeAtendimento.BsvComAcupuntura)
                 && (a.Status == StatusAgendamento.Agendado || a.Status == StatusAgendamento.Realizado)), false)
@@ -43,9 +48,9 @@ public sealed class SessoesEnfermagemService(ClinicaDbContext db) : ISessoesEnfe
                 PresencaNaoConfirmada = a.DataHora < inicioHoje && a.Status == StatusAgendamento.Agendado && a.ChegadaEm == null });
         consulta = filtro.Situacao switch
         {
-            "DiaEPendentes" => consulta.Where(a => a.DataHora >= inicioHoje && a.DataHora < amanha || a.DataHora < inicioHoje && !a.RegistroLegado && (!a.ChegadaRegistrada || !a.AposAplicacaoRegistrada)),
+            "DiaEPendentes" => consulta.Where(a => a.DataHora >= inicioHoje && a.DataHora < amanha || a.DataHora >= corte && a.DataHora < inicioHoje && !a.RegistroLegado && (!a.ChegadaRegistrada || !a.AposAplicacaoRegistrada)),
             "Hoje" => consulta.Where(a => a.DataHora >= inicioHoje && a.DataHora < amanha),
-            "Pendentes" => consulta.Where(a => !a.RegistroLegado && (!a.ChegadaRegistrada || !a.AposAplicacaoRegistrada) && a.DataHora < amanha),
+            "Pendentes" => consulta.Where(a => !a.RegistroLegado && (!a.ChegadaRegistrada || !a.AposAplicacaoRegistrada) && a.DataHora >= corte && a.DataHora < amanha),
             "Registradas" => consulta.Where(a => a.RegistroLegado || a.ChegadaRegistrada && a.AposAplicacaoRegistrada),
             "Todas" => consulta,
             _ => throw ErroFormularioTablet.Criar("Escolha uma situação válida.")

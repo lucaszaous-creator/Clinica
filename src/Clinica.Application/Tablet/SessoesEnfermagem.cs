@@ -45,6 +45,13 @@ public static class SessoesEnfermagemNaTela
 {
     public const string SituacaoPadrao = "DiaEPendentes";
 
+    /// <summary>
+    /// O CORTE DAS PENDÊNCIAS (dez/2026, decisão do dono): a fila de pendentes ("Pendentes" e a parte anterior a hoje de
+    /// "Hoje e pendentes anteriores") só traz horários deste dia em diante. O que é anterior não some do sistema, não é
+    /// apagado nem ganha evolução: continua em "Todas no período" e "Evoluções registradas". Um lugar só, com teste.
+    /// </summary>
+    public static readonly DateOnly PendenciasDesde = new(2026, 10, 10);
+
     /// <summary>Os códigos são os que o serviço aceita; o nome é o que a tela mostra.</summary>
     public static readonly IReadOnlyList<(string Codigo, string Nome)> Situacoes =
     [

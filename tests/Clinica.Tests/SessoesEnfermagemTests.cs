@@ -13,7 +13,7 @@ public sealed partial class AtendimentoTabletTests
     public async Task Filtros_da_agenda_sao_validados_no_servidor()
     {
         await PrepararBSV(); await Enfermeira();
-        var lista = new SessoesEnfermagemService(db);
+        var lista = new SessoesEnfermagemService(db, SemCorte);
         foreach (var filtro in new[] {
             new FiltroSessoesEnfermagem(Paciente: new string('P', 121)),
             new FiltroSessoesEnfermagem(Medico: new string('M', 121)),
@@ -39,7 +39,7 @@ public sealed partial class AtendimentoTabletTests
         await db.SaveChangesAsync();
         await Enfermagem(outro.Id);
         await Enfermeira();
-        var lista = new SessoesEnfermagemService(db);
+        var lista = new SessoesEnfermagemService(db, SemCorte);
         var hoje = await lista.ListarAsync(usuario.Id, new(), svc.Hoje);
         Assert.Equal(outro.Id, Assert.Single(hoje.Itens).Id);
         var ambos = await lista.ListarAsync(usuario.Id, new(Situacao: "DiaEPendentes"), svc.Hoje);
@@ -80,7 +80,7 @@ public sealed partial class AtendimentoTabletTests
         horario.DataHora = svc.Hoje.AddDays(-1).ToDateTime(new(9, 0));
         horario.Status = StatusAgendamento.Realizado;
         await db.SaveChangesAsync();
-        var lista = new SessoesEnfermagemService(db);
+        var lista = new SessoesEnfermagemService(db, SemCorte);
         Assert.Empty((await lista.ListarAsync(usuario.Id, new(), svc.Hoje)).Itens);
         Assert.Single((await lista.ListarAsync(usuario.Id,
             new(Situacao: "Todas", Fim: svc.Hoje.AddDays(-1)), svc.Hoje)).Itens);
@@ -116,7 +116,7 @@ public sealed partial class AtendimentoTabletTests
             .CriarAsync("Enfermeira B", "enfermeira.b", "TabletTeste#2026", PerfilAcesso.Enfermagem);
         await db.SaveChangesAsync();
 
-        var fila = new SessoesEnfermagemService(db);
+        var fila = new SessoesEnfermagemService(db, SemCorte);
         var primeiraIds = (await fila.ListarAsync(usuario.Id, new(), svc.Hoje)).Itens.Select(x => x.Id).ToArray();
         var segundaIds = (await fila.ListarAsync(segunda.Id, new(), svc.Hoje)).Itens.Select(x => x.Id).ToArray();
         Assert.Equal(new[] { horario.Id, outro.Id }.Order(), primeiraIds.Order());
@@ -136,7 +136,7 @@ public sealed partial class AtendimentoTabletTests
     public async Task Lista_enfermagem_exclui_outras_modalidades_cancelados_e_restringe_perfil()
     {
         await PrepararBSV();
-        var lista = new SessoesEnfermagemService(db);
+        var lista = new SessoesEnfermagemService(db, SemCorte);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => lista.ListarAsync(usuario.Id, new(), svc.Hoje));
         usuario.Perfil = PerfilAcesso.Gerente; await db.SaveChangesAsync();
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => lista.ListarAsync(usuario.Id, new(), svc.Hoje));
